@@ -1,0 +1,73 @@
+"""Same-origin web studio, API and single-process reconstruction scheduler."""
+
+import asyncio
+from contextlib import asynccontextmanager, suppress
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import accounts, projects, readings, store
+from .config import MAX_BATCH, WEB
+from .jobs import Queue
+
+
+@asynccontextmanager
+async def lifespan(app):
+    store.initialize()
+    jobs = Queue()
+    app.state.jobs = jobs
+    task = asyncio.create_task(jobs.loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
+
+app = FastAPI(title="TwinSpace", version="1.0", lifespan=lifespan, docs_url=None, redoc_url=None)
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    path = request.url.path
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        # No CORS grants. A cross-origin form cannot supply this header.
+        if not path.startswith("/api/ingest/") and request.headers.get("x-twinspace") != "studio":
+            return JSONResponse({"detail": "Missing studio header."}, 403)
+        length = request.headers.get("content-length", "0")
+        limit = MAX_BATCH + 256 * 1024 if path == "/api/projects" else 1024 * 1024
+        if request.headers.get("transfer-encoding") or not length.isdecimal():
+            return JSONResponse({"detail": "Use a request with a known content length."}, 411)
+        if len(length) > 12 or int(length) > limit:
+            return JSONResponse({"detail": "Request too large. Upload up to 512 MB at a time."}, 413)
+    response = await call_next(request)
+    if path.startswith("/api/"):
+        response.headers["cache-control"] = "private, no-store"
+    response.headers["x-content-type-options"] = "nosniff"
+    response.headers["referrer-policy"] = "no-referrer"
+    response.headers["content-security-policy"] = (
+        "default-src 'self'; object-src 'none'; base-uri 'none'; img-src 'self' blob: data:; "
+        "style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' blob:"
+    )
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid(_request, exc):
+    # Avoid echoing private request bodies (notably passwords).
+    return JSONResponse({"detail": "Some values are invalid. Check the form and try again."}, 422)
+
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "app": "TwinSpace"}
+
+
+app.include_router(accounts.router)
+app.include_router(projects.router)
+app.include_router(readings.router)
+if (WEB / "index.html").is_file():
+    app.mount("/", StaticFiles(directory=WEB, html=True), name="studio")

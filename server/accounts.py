@@ -1,0 +1,129 @@
+"""Session isolation for guests and optional password-protected local accounts."""
+
+import asyncio
+import secrets
+import sqlite3
+import time
+from collections import defaultdict, deque
+
+from argon2 import PasswordHasher
+from argon2.exceptions import VerificationError
+from fastapi import APIRouter, HTTPException, Request, Response
+from starlette.concurrency import run_in_threadpool
+
+from .config import MAX_PROJECTS
+from .schemas import Credentials
+from .store import COOKIE, LIFETIME, connect, digest, identity, now, public_project, start_session
+
+router = APIRouter(prefix="/api")
+hasher = PasswordHasher()
+attempts = defaultdict(deque)
+slots = asyncio.Semaphore(2)
+
+
+def limit(request: Request):
+    key = request.client.host if request.client else "local"
+    queue = attempts[key]
+    stamp = time.monotonic()
+    while queue and queue[0] < stamp - 60:
+        queue.popleft()
+    if len(queue) >= 12:
+        raise HTTPException(429, "Too many sign-in attempts. Try again in a minute.")
+    queue.append(stamp)
+    if len(attempts) > 2000:
+        for k in list(attempts):
+            if attempts[k][-1] < stamp - 60:
+                del attempts[k]
+
+
+def login_cookie(request: Request, response: Response, db, owner_id: str):
+    token = start_session(db, owner_id, request.cookies.get(COOKIE))
+    response.set_cookie(
+        COOKIE,
+        token,
+        httponly=True,
+        secure=request.url.scheme == "https",
+        samesite="lax",
+        max_age=LIFETIME,
+    )
+
+
+def user(request: Request):
+    with connect() as db:
+        row = identity(db, request.cookies.get(COOKIE))
+        if not row:
+            raise HTTPException(401, "Session expired. Reload the workspace to sign in.")
+        return row["id"]
+
+
+@router.get("/workspace")
+def workspace(request: Request, response: Response):
+    with connect(write=True) as db:
+        row = identity(db, request.cookies.get(COOKIE))
+        if not row:
+            owner = secrets.token_hex(16)
+            db.execute("INSERT INTO owners(id,created) VALUES (?,?)", (owner, now()))
+            login_cookie(request, response, db, owner)
+            row = {"id": owner, "username": None}
+        rows = db.execute("SELECT * FROM projects WHERE owner=? ORDER BY updated DESC", (row["id"],))
+        return {"username": row["username"], "projects": [public_project(p) for p in rows]}
+
+
+@router.post("/account/{action}")
+async def account(action: str, credentials: Credentials, request: Request, response: Response):
+    limit(request)
+    with connect() as db:
+        current = identity(db, request.cookies.get(COOKIE))
+        target = db.execute("SELECT * FROM owners WHERE username=?", (credentials.username,)).fetchone()
+    if not current or current["username"]:
+        raise HTTPException(409, "Reload the workspace before signing in.")
+    if action not in ("login", "register"):
+        raise HTTPException(404)
+    async with slots:
+        if action == "register":
+            hashed = await run_in_threadpool(hasher.hash, credentials.password)
+        else:
+            if target is None:
+                await run_in_threadpool(hasher.hash, credentials.password)
+                raise HTTPException(401, "Incorrect username or password.")
+            try:
+                await run_in_threadpool(hasher.verify, target["password"], credentials.password)
+            except VerificationError as exc:
+                raise HTTPException(401, "Incorrect username or password.") from exc
+    with connect(write=True) as db:
+        refreshed = identity(db, request.cookies.get(COOKIE))
+        if not refreshed or refreshed["username"]:
+            raise HTTPException(409, "The session has changed. Reload the workspace.")
+        owner = current["id"]
+        if action == "register":
+            try:
+                db.execute(
+                    "UPDATE owners SET username=?,password=? WHERE id=?",
+                    (credentials.username, hashed, owner),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise HTTPException(409, "That username is taken.") from exc
+        else:
+            count = db.execute(
+                "SELECT COUNT(*) FROM projects WHERE owner IN (?,?)", (owner, target["id"])
+            ).fetchone()[0]
+            if count > MAX_PROJECTS:
+                raise HTTPException(
+                    409, "Too many projects to combine these workspaces. Remove unused projects first."
+                )
+            db.execute("UPDATE projects SET owner=? WHERE owner=?", (target["id"], owner))
+            db.execute("DELETE FROM owners WHERE id=?", (owner,))
+            owner = target["id"]
+        login_cookie(request, response, db, owner)
+    return {"ok": True}
+
+
+@router.post("/logout")
+def logout(request: Request, response: Response):
+    with connect(write=True) as db:
+        row = identity(db, request.cookies.get(COOKIE))
+        if not row or not row["username"]:
+            raise HTTPException(400, "No signed-in account.")
+        db.execute("DELETE FROM sessions WHERE token=?", (digest(request.cookies[COOKIE]),))
+    response.delete_cookie(COOKIE)
+    return {"ok": True}
