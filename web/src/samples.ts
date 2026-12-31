@@ -1,0 +1,80 @@
+import data from "./samples.json"
+import type { Category, Pin, Twin, Vec } from "./types"
+
+const scenes: [keyof typeof data, string, Category, [Vec, string, string][]][] = [
+  [
+    "foundry",
+    "Northline Works",
+    "Industrial",
+    [
+      [[-8.5, 3.42, 13.55], "Main entrance", "Visitor access to the two-storey office wing."],
+      [
+        [13.7, 8.44, -4.57],
+        "Ventilation unit",
+        "Three roof fans above the loading hall. Check access before maintenance.",
+      ],
+      [[-6.05, 11.95, 4.15], "Roof monitor", "Raised ridge vent above the central production bay."],
+    ],
+  ],
+  [
+    "villa",
+    "Solstice House",
+    "Residential",
+    [
+      [[-4.28, 1.89, 1.59], "Front door", "Timber entrance beside the garage."],
+      [[5.45, 0.42, 6.24], "Pool", "The terrace wraps around a sunken pool."],
+    ],
+  ],
+  [
+    "atrium",
+    "Meridian Tower",
+    "Commercial",
+    [
+      [[0, 3.83, 10.77], "Main lobby", "Covered entrance from the south plaza."],
+      [[12.67, 12.76, 3.59], "Garden terrace", "Landscaped setback above the podium."],
+    ],
+  ],
+]
+
+export const examples: Twin[] = scenes.map(([id, name, category, annotations]) => {
+  const { faces, points, scale, offset, bounds, size } = data[id]
+  const marks: Pin[] = annotations.map(([coords, label, body], i) => ({
+    id: id + i,
+    kind: "pin",
+    a: coords.map((v, k) => (v - offset[k]) / scale) as Vec,
+    label,
+    body,
+    state: "info",
+    unit: "",
+    low: null,
+    high: null,
+  }))
+  return {
+    id,
+    name,
+    category,
+    status: "ready",
+    stage: "Ready",
+    progress: 100,
+    revision: 0,
+    created: 0,
+    updated: 0,
+    sample: true,
+    error: null,
+    photos: [],
+    studio: { scale, unit: "m", marks },
+    result: {
+      mode: "example",
+      registered: 0,
+      cameras: [],
+      error: null,
+      tracks: 0,
+      note: null,
+      faces,
+      points,
+      bounds: bounds as [Vec, Vec],
+      size,
+      seconds: 0,
+    },
+  }
+})

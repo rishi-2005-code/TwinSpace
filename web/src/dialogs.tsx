@@ -1,0 +1,444 @@
+import { useState, type ReactNode } from "react"
+import {
+  ArrowRight,
+  Box,
+  Camera,
+  ChartScatter,
+  Check,
+  ChevronRight,
+  CircleHelp,
+  Code2,
+  Download,
+  Image,
+  Images,
+  LockKeyhole,
+  LogIn,
+  LogOut,
+  Move3d,
+  RotateCcw,
+  ScanLine,
+  Trash2,
+  UserPlus,
+} from "lucide-react"
+import { api } from "./api"
+import { exportProject, type ExportKind } from "./exports"
+import { categories, niceError, type Category, type Change, type Twin } from "./types"
+import { ErrorLine, Modal, Spin } from "./ui"
+
+export function ExportDialog({
+  twin,
+  close,
+  snapshot,
+  notify,
+}: {
+  twin: Twin
+  close: () => void
+  snapshot: () => Promise<Blob>
+  notify: (text: string) => void
+}) {
+  const [kind, setKind] = useState<ExportKind>("glb")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const choices: [ExportKind, ReactNode, string, string][] = [
+    ["glb", <Box />, "3D model", "Textured mesh with scale and annotation metadata"],
+    ["ply", <ChartScatter />, "Point cloud", "Colored points for CloudCompare or MeshLab"],
+    ["png", <Image />, "Snapshot", "Current camera view without the studio controls"],
+    ["json", <Code2 />, "Project data", "Camera poses, measurements and pins"],
+  ]
+  async function run() {
+    setBusy(true)
+    try {
+      await exportProject(twin, kind, snapshot)
+      close()
+      notify("Exported " + kind.toUpperCase())
+    } catch (e) {
+      setError(niceError(e))
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal title="Export twin" description={twin.name} close={close} locked={busy}>
+      <div className="choices">
+        {choices.map(([id, icon, title, description]) => (
+          <button key={id} onClick={() => setKind(id)} aria-pressed={kind === id} className="optionLine">
+            {icon}
+            <span>
+              <b>
+                {title} <em>{id.toUpperCase()}</em>
+              </b>
+              <small>{description}</small>
+            </span>
+            <span className="check">{id === kind && <Check />}</span>
+          </button>
+        ))}
+      </div>
+      {(kind === "glb" || kind === "ply") && (
+        <p className="helper">
+          {twin.studio.scale
+            ? "Coordinates are exported in metres."
+            : "The model uses relative units. Set a known length with the ruler to export in metres."}
+        </p>
+      )}
+      <ErrorLine text={error} />
+      <footer>
+        <button className="secondary" onClick={close} disabled={busy}>
+          Cancel
+        </button>
+        <button className="primary" onClick={run} disabled={busy}>
+          {busy ? <Spin /> : <Download />}Download {kind.toUpperCase()}
+        </button>
+      </footer>
+    </Modal>
+  )
+}
+
+export function AccountDialog({
+  username,
+  close,
+  reload,
+  hasProjects,
+}: {
+  username: string | null
+  close: () => void
+  reload: () => Promise<void>
+  hasProjects: boolean
+}) {
+  const [action, setAction] = useState<"login" | "register">("register")
+  const [name, setName] = useState("")
+  const [password, setPassword] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const register = action === "register"
+  const submit = async () => {
+    setBusy(true)
+    setError("")
+    try {
+      if (username) await api.logout()
+      else await api.login(action, name, password)
+      await reload()
+      close()
+    } catch (e) {
+      setError(niceError(e))
+      setBusy(false)
+    }
+  }
+  if (username)
+    return (
+      <Modal
+        title="Your workspace"
+        close={close}
+        locked={busy}
+        description={"Signed in as " + username + " on this server."}
+      >
+        <div className="tip">
+          <LockKeyhole />
+          Your twins remain in your account after signing out.
+        </div>
+        <ErrorLine text={error} />
+        <footer>
+          <button className="secondary" disabled={busy} onClick={close}>
+            Close
+          </button>
+          <button className="primary" disabled={busy} onClick={submit}>
+            {busy ? <Spin /> : <LogOut />}Sign out
+          </button>
+        </footer>
+      </Modal>
+    )
+  return (
+    <Modal
+      title={register ? "Save your workspace" : "Sign in to TwinSpace"}
+      description="Guest projects are linked to this browser. Use an account to reopen them on other devices connected to this server."
+      close={close}
+      locked={busy}
+      className="accountModal"
+    >
+      <div className="toggle">
+        <button
+          aria-pressed={register}
+          onClick={() => {
+            setAction("register")
+            setError("")
+          }}
+        >
+          Create account
+        </button>
+        <button
+          aria-pressed={!register}
+          onClick={() => {
+            setAction("login")
+            setError("")
+          }}
+        >
+          Sign in
+        </button>
+      </div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          void submit()
+        }}
+      >
+        <label>
+          Username
+          <input
+            autoComplete="username"
+            value={name}
+            placeholder="Your username"
+            required
+            data-focus
+            minLength={3}
+            maxLength={32}
+            pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{2,31}"
+            title="3–32 letters, numbers, dots, underscores or hyphens. Start with a letter or number."
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        <label>
+          Password
+          <input
+            autoComplete={register ? "new-password" : "current-password"}
+            type="password"
+            placeholder="At least 10 characters"
+            minLength={10}
+            maxLength={128}
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+        {register ? (
+          <p className="helper">Save your password somewhere safe. This server has no email reset.</p>
+        ) : (
+          hasProjects && (
+            <p className="helper">Your guest projects will be moved into the account you sign in to.</p>
+          )
+        )}
+        <ErrorLine text={error} />
+        <footer>
+          <button className="secondary" type="button" onClick={close} disabled={busy}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            {busy ? <Spin /> : register ? <UserPlus /> : <LogIn />}
+            {register ? "Create account" : "Sign in"}
+          </button>
+        </footer>
+      </form>
+    </Modal>
+  )
+}
+
+export function Guide({
+  close,
+  practice,
+  upload,
+}: {
+  close: () => void
+  practice: () => void
+  upload: () => void
+}) {
+  const [section, setSection] = useState<"photos" | "tools">("photos")
+  return (
+    <Modal title="Studio guide" close={close} className="guide">
+      <div className="toggle">
+        <button aria-pressed={section === "photos"} onClick={() => setSection("photos")}>
+          <Camera />
+          Taking photos
+        </button>
+        <button aria-pressed={section === "tools"} onClick={() => setSection("tools")}>
+          <Move3d />
+          Viewer controls
+        </button>
+      </div>
+      {section === "photos" ? (
+        <>
+          <div className="guidePhotos">
+            {[1, 2, 3].map((n) => (
+              <figure key={n}>
+                <img alt={"Practice view " + n} src={"/samples/foundry/practice/0" + n + ".jpg"} />
+                <figcaption>{n}</figcaption>
+              </figure>
+            ))}
+          </div>
+          <ol className="steps">
+            <li>
+              <b>Move around the space.</b> Take 12–40 clear photos from different positions. Keep
+              roughly 70% of each view in the next one. For interiors, move along walls and through
+              doorways.
+            </li>
+            <li>
+              <b>Keep the camera consistent.</b> Use the same lens, avoid digital zoom and shoot in even
+              light. Glass, reflections, repeated patterns and moving equipment can confuse matching.
+            </li>
+            <li>
+              <b>Cover the details.</b> Capture corners, façades and accessible elevated views. Include a
+              known length for scale. Only photograph places you have permission to access.
+            </li>
+          </ol>
+          <button className="optionLine" onClick={practice}>
+            <Images />
+            <span>
+              <b>Try a practice build</b>
+              <small>24 rendered photos of Northline Works</small>
+            </span>
+            <ChevronRight />
+          </button>
+        </>
+      ) : (
+        <>
+          <div className="shortcuts">
+            {[
+              ["Orbit", "Drag or use arrow keys"],
+              ["Pan", "Right-drag or two fingers"],
+              ["Zoom", "Scroll, pinch or + / –"],
+              ["Recenter", "Double-click a surface"],
+              ["Fit model", "F"],
+              ["Measure", "M, then pick two points"],
+              ["Add a pin", "P, then pick a surface"],
+              ["Exit a tool", "Escape"],
+            ].map(([label, hint]) => (
+              <div key={label}>
+                <b>{label}</b>
+                <span>{hint}</span>
+              </div>
+            ))}
+          </div>
+          <div className="tip">
+            <ScanLine />
+            Geometry and dimensions are estimates. Verify critical measurements on site. A photo cannot
+            establish hidden structure.
+          </div>
+        </>
+      )}
+      <footer>
+        <button className="secondary" onClick={close}>
+          Close
+        </button>
+        <button className="primary" onClick={upload}>
+          Create a twin
+          <ArrowRight />
+        </button>
+      </footer>
+    </Modal>
+  )
+}
+
+export function Rename({
+  twin,
+  save,
+  close,
+}: {
+  twin: Twin
+  save: (change: Change) => Promise<void>
+  close: () => void
+}) {
+  const [name, setName] = useState(twin.name)
+  const [category, setCategory] = useState(twin.category)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  return (
+    <Modal title="Edit project" close={close} locked={busy}>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault()
+          setBusy(true)
+          try {
+            await save({ name: name.trim(), category })
+            close()
+          } catch (e) {
+            setError(niceError(e))
+            setBusy(false)
+          }
+        }}
+      >
+        <label>
+          Twin name
+          <input
+            required
+            maxLength={80}
+            value={name}
+            data-focus
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        <label>
+          Space type
+          <select value={category} onChange={(e) => setCategory(e.target.value as Category)}>
+            {categories.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <ErrorLine text={error} />
+        <footer>
+          <button className="secondary" type="button" onClick={close}>
+            Cancel
+          </button>
+          <button disabled={busy || !name.trim()} className="primary">
+            {busy ? <Spin /> : <Check />}Save changes
+          </button>
+        </footer>
+      </form>
+    </Modal>
+  )
+}
+
+export function Confirm({
+  title,
+  message,
+  close,
+  action,
+  button,
+  reset = false,
+}: {
+  title: string
+  message: string
+  close: () => void
+  action: () => Promise<void>
+  button: string
+  reset?: boolean
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  return (
+    <Modal title={title} description={message} close={close} locked={busy} className="confirm">
+      <ErrorLine text={error} />
+      <footer>
+        <button className="secondary" onClick={close} disabled={busy}>
+          Cancel
+        </button>
+        <button
+          className={reset ? "primary" : "danger"}
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true)
+            try {
+              await action()
+              close()
+            } catch (e) {
+              setError(niceError(e))
+              setBusy(false)
+            }
+          }}
+        >
+          {busy ? <Spin /> : reset ? <RotateCcw /> : <Trash2 />}
+          {button}
+        </button>
+      </footer>
+    </Modal>
+  )
+}
+
+export function Empty({ message, action }: { message: string; action: () => void }) {
+  return (
+    <div className="emptyPane">
+      <CircleHelp />
+      <h2>Workspace unavailable</h2>
+      <p>{message}</p>
+      <button className="primary" onClick={action}>
+        Reconnect
+      </button>
+    </div>
+  )
+}
