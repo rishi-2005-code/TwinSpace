@@ -12,6 +12,8 @@ import onnxruntime as ort
 
 from server.config import MODEL_DIR, THREADS
 
+ort.disable_telemetry_events()
+
 MODEL = MODEL_DIR / "depth-anything-v2-small.onnx"
 REVISION = "4472b7362082ad9968fee890ca0f1e5aca36b93d"
 URL = (

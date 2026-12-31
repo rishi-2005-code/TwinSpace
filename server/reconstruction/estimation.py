@@ -100,6 +100,18 @@ def estimate(root: Path, frame: Frame, points, depth: Depth, edge: int) -> View 
     z, valid = fit_disparity(depth(rgb, edge=476), uv[keep], observed[keep, 2])
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY).astype("f") / 255.0
     valid &= gray > 0.007
+    # A flat backdrop extrapolated beyond the subject can leave spurious sheets.
+    # Require several matching borders, a connected region and very little texture.
+    border = np.concatenate((rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]))
+    median = np.median(border, axis=0)
+    if np.mean(np.max(abs(border - median), axis=1) < 12) > 0.65:
+        plain = (np.max(abs(rgb - median), axis=2) < 14).astype("uint8")
+        smooth = np.abs(cv2.Laplacian(gray, cv2.CV_32F)) < 0.023
+        _, labels = cv2.connectedComponents(plain * smooth)
+        outside = np.unique(np.concatenate((labels[0], labels[-1], labels[:, 0], labels[:, -1])))
+        mask = np.isin(labels, outside[outside != 0])
+        if 0.12 < mask.mean() < 0.8:
+            valid &= cv2.dilate(mask.astype("uint8"), np.ones((3, 3), "uint8")) == 0
     return View(frame, rgb, z, valid, K, gray)
 
 

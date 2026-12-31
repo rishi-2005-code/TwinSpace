@@ -215,9 +215,9 @@ def orientation(root: Path, scene: Scene) -> np.ndarray:
         if abs(axis @ up) > 0.76:
             up = np.sign(axis @ up) * axis
     forward = np.mean([f.R[2] for f in frames], axis=0)
-    if np.linalg.norm(forward) < 0.3:
+    if np.linalg.norm(np.cross(forward, up)) < 0.35:
         forward = frames[0].R[2]
     right = unit(np.cross(forward, up))
     if np.linalg.norm(right) < 0.99:
-        right = frames[0].R[0]
+        right = unit(frames[0].R[0] - up * (frames[0].R[0] @ up))
     return np.stack([right, up, unit(np.cross(right, up))])

@@ -2,11 +2,10 @@
 
 import json
 import shutil
+import signal
 import sys
 import traceback
 
-from .reconstruction.build import reconstruct
-from .reconstruction.depth import ModelUnavailable
 from .store import connect, now, project_folder, update_job
 
 
@@ -17,6 +16,14 @@ def run(pid: str, attempt: int):
         ).fetchone()
     if not job:
         return
+    # COLMAP installs its own process-wide fatal signal handler at import.
+    # The scheduler also uses SIGTERM for a *normal* user cancellation.
+    import pycolmap  # noqa: F401
+
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    from .reconstruction.build import reconstruct
+    from .reconstruction.depth import ModelUnavailable
+
     root = project_folder(pid)
 
     def report(progress, stage):
