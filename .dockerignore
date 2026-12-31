@@ -1,0 +1,11 @@
+# Only files needed to compile and run the application.
+**
+!pyproject.toml
+!uv.lock
+!server/**/*.py
+!web/src/**
+!web/public/**
+!web/index.html
+!web/vite.config.ts
+!web/tsconfig.json
+!web/package*.json

@@ -1,0 +1,21 @@
+services:
+  studio:
+    # Linux wheels for pycolmap 4.2.1 are published for x86-64.
+    platform: linux/amd64
+    build: .
+    ports:
+      - "127.0.0.1:${TWINSPACE_PORT:-3000}:3000"
+    volumes:
+      - twinspace-data:/data
+    environment:
+      TWINSPACE_THREADS: ${TWINSPACE_THREADS:-2}
+      TWINSPACE_PROJECT_LIMIT: ${TWINSPACE_PROJECT_LIMIT:-30}
+      TWINSPACE_QUEUE_LIMIT: ${TWINSPACE_QUEUE_LIMIT:-16}
+      TWINSPACE_JOB_TIMEOUT: ${TWINSPACE_JOB_TIMEOUT:-3600}
+    init: true
+    stop_grace_period: 20s
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  twinspace-data:
