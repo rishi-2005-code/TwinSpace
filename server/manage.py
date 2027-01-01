@@ -64,6 +64,10 @@ def main(argv=None):
         "backup", help="Copy a stopped installation to a new protected directory"
     )
     backup.add_argument("target", type=Path)
+    verify = commands.add_parser(
+        "verify", help="Check a backup against its payload and project inventory"
+    )
+    verify.add_argument("source", type=Path)
     args = parser.parse_args(argv)
     try:
         if args.action == "check":
@@ -71,6 +75,9 @@ def main(argv=None):
                 print(json.dumps(inventory.inspect(store.DATA)))
         elif args.action == "backup":
             print(json.dumps(snapshot.snapshot(args.target)))
+        elif args.action == "verify":
+            files = snapshot.verify(args.source)
+            print(json.dumps({"verified": len(files)}))
         elif args.action == "create-user":
             credentials = _credentials(args.username)
             store.initialize()

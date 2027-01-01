@@ -57,3 +57,23 @@ def test_snapshot_respects_lease_and_rolls_back_missing_data(isolated):
     with pytest.raises(ValueError, match="empty"):
         snapshot.snapshot(out)
     assert not out.exists()
+
+
+def test_verification_detects_file_and_inventory_damage(isolated):
+    project = build_fixture()
+    out = isolated.parent / "archive"
+    snapshot.snapshot(out)
+    assert len(snapshot.verify(out)) == 5
+    photo = out / "projects" / project.name / "images/000.jpg"
+    photo.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="checksum"):
+        snapshot.verify(out)
+    manifest = out / "manifest.json"
+    data = json.loads(manifest.read_text())
+    del data["files"][photo.relative_to(out).as_posix()]
+    manifest.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="records"):
+        snapshot.verify(out)
+    (out / "studio.db").write_bytes(b"bad")
+    with pytest.raises(ValueError, match="Database checksum"):
+        snapshot.verify(out)

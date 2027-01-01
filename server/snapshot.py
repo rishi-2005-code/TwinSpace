@@ -62,3 +62,31 @@ def snapshot(target: Path):
             json.dumps(manifest, sort_keys=True, indent=2) + "\n", encoding="utf-8"
         )
     return {"files": len(files), "bytes": sum(row["size"] for row in files.values())}
+
+
+def verify(root: Path):
+    """Cross-check both the manifest and SQLite's own project inventory."""
+    root = root.resolve()
+    manifest_path = regular_file(root, "manifest.json")
+    if manifest_path.stat().st_size > 128 * 1024 * 1024:
+        raise ValueError("Unexpectedly large snapshot inventory")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("format") != FORMAT
+        or not isinstance(manifest.get("files"), dict)
+    ):
+        raise ValueError("Unsupported snapshot format")
+    files = manifest["files"]
+    database = regular_file(root, "studio.db")
+    if fingerprint(database) != files.get("studio.db"):
+        raise ValueError("Database checksum mismatch")
+    with closing(sqlite3.connect(database.as_uri() + "?immutable=1&mode=ro", uri=True)) as db:
+        db.execute("PRAGMA trusted_schema=OFF")
+        paths = check_database(db)
+    if set(files) != {"studio.db", *paths}:
+        raise ValueError("Manifest does not match project records")
+    for name in paths:
+        if fingerprint(regular_file(root, name)) != files[name]:
+            raise ValueError(f"File checksum mismatch at {name}")
+    return files
