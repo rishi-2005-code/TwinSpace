@@ -49,6 +49,13 @@ Short = Annotated[str, StringConstraints(max_length=80, strip_whitespace=True)]
 DateString = Annotated[str, StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}$")]
 
 
+class InspectionItem(Data):
+    id: Id
+    label: Name
+    state: Literal["pending", "passed", "failed", "na"] = "pending"
+    note: str = Field(default="", max_length=240)
+
+
 class WorkOrder(Data):
     id: Id
     title: Name
@@ -61,11 +68,21 @@ class WorkOrder(Data):
     result: Literal["passed", "repaired", "attention"] | None = None
     resolution: str = Field(default="", max_length=800)
     interval: int = Field(default=0, ge=0, le=3650)
+    checks: list[InspectionItem] = Field(default_factory=list, max_length=12)
 
     @model_validator(mode="after")
     def lifecycle(self):
         date.fromisoformat(self.due)
+        if len({check.id for check in self.checks}) != len(self.checks):
+            raise ValueError("Repeated checklist item")
         if self.status == "closed":
+            if any(check.state == "pending" for check in self.checks):
+                raise ValueError("Complete every inspection item before closing")
+            failed = [check for check in self.checks if check.state == "failed"]
+            if failed and (
+                self.result != "attention" or not all(check.note.strip() for check in failed)
+            ):
+                raise ValueError("Failed checks require individual notes and a follow-up outcome")
             if (
                 self.finished is None
                 or self.finished < self.created

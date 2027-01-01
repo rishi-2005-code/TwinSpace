@@ -6,7 +6,7 @@ import sqlite3
 from fastapi import APIRouter, Depends, HTTPException
 
 from .accounts import user
-from .schemas import Change, Grant, Pin, Studio
+from .schemas import Change, Grant, Pin, Studio, WorkOrder
 from .store import connect, now
 
 router = APIRouter(prefix="/api/projects")
@@ -57,7 +57,9 @@ def protect_records(row, studio: Studio):
             new = entries.get(order["id"])
             if new is None or new["created"] != order["created"]:
                 raise HTTPException(409, "Work records cannot be removed or reassigned.")
-            if order["status"] == "closed" and new != order:
+            if order["status"] == "closed" and new != WorkOrder.model_validate(order).model_dump(
+                mode="json"
+            ):
                 raise HTTPException(409, "Completed work records cannot be edited.")
             if order["status"] == "active" and new["status"] == "open":
                 raise HTTPException(409, "Work that has started cannot be set back to open.")
