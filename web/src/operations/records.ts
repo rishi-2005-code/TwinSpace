@@ -100,6 +100,32 @@ export function newOrder(pin: AssetPin): Order {
     interval: 0,
   }
 }
+export function inspectOrder(order: Order) {
+  const checks = order.checks ?? []
+  return {
+    total: checks.length,
+    answered: checks.filter((c) => c.state !== "pending").length,
+    failed: checks.filter((c) => c.state === "failed"),
+  }
+}
+
+export function validateInspection(order: Order) {
+  const checks = order.checks ?? []
+  if (checks.length > 12 || new Set(checks.map((c) => c.id)).size !== checks.length)
+    throw new Error("Use up to 12 unique inspection items.")
+  for (const c of checks) {
+    if (!c.label.trim() || c.label.length > 80)
+      throw new Error("Give each inspection item a short label.")
+    if (c.note.length > 240) throw new Error("Limit each inspection note to 240 characters.")
+  }
+  if (order.status === "closed") {
+    const { total, answered, failed } = inspectOrder(order)
+    if (total !== answered) throw new Error("Complete every inspection item before closing.")
+    if (failed.some((c) => !c.note.trim())) throw new Error("Describe the finding on each failed item.")
+    if (failed.length && order.result !== "attention")
+      throw new Error("Select Follow-up needed for failed items.")
+  }
+}
 export function orderChange(studio: Studio, pinId: string, order: Order): Studio {
   const pin = assetsOf(studio).find((p) => p.id === pinId)
   if (!pin) throw new Error("Choose an asset on this twin.")
@@ -114,8 +140,10 @@ export function orderChange(studio: Studio, pinId: string, order: Order): Studio
     throw new Error("Choose a valid due date.")
   if (!Number.isInteger(order.interval) || order.interval < 0 || order.interval > 3650)
     throw new Error("Use an interval of 0 to 3,650 days.")
+  validateInspection(order)
   const next = {
     ...order,
+    checks: order.checks?.map((c) => ({ ...c, label: c.label.trim(), note: c.note.trim() })),
     title: order.title.trim(),
     assignee: order.assignee.trim(),
     resolution: order.resolution.trim(),
@@ -136,6 +164,7 @@ export function orderChange(studio: Studio, pinId: string, order: Order): Studio
         ...next,
         status: "open",
         created: next.finished,
+        checks: next.checks?.map((c) => ({ ...c, id: uuid(), state: "pending" as const, note: "" })),
         id: uuid(),
         due,
         finished: null,

@@ -37,6 +37,12 @@ export const systems = [
 ] as const
 export const priorities = ["low", "normal", "high", "critical"] as const
 export type Priority = (typeof priorities)[number]
+export type InspectionItem = {
+  id: string
+  label: string
+  state: "pending" | "passed" | "failed" | "na"
+  note: string
+}
 export type Order = {
   id: string
   title: string
@@ -49,6 +55,7 @@ export type Order = {
   result: "passed" | "repaired" | "attention" | null
   resolution: string
   interval: number
+  checks?: InspectionItem[]
 }
 export type Asset = {
   tag: string

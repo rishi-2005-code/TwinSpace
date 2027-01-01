@@ -347,3 +347,29 @@ test("Northline exercise includes two events, one unobserved interval and no con
   assert.equal(result.episodes.length, 2)
   assert(tables(site, readings).history.rows.every((row) => row.includes("illustrative")))
 })
+
+test("an inspection cannot close incomplete and a recurring task starts with a blank checklist", async () => {
+  const { inspectOrder } = await import("../src/operations/records.ts")
+  const a = { id: "fan", label: "Panel condition", state: "failed", note: "Loose" }
+  const order = { ...newOrder(pump), title: "Inspect fan", checks: [a], interval: 30 }
+  const done = {
+    ...order,
+    status: "closed",
+    result: "attention",
+    resolution: "Arrange follow-up",
+    finished: order.created + 1000,
+  }
+  function submit(o) {
+    return orderChange(model.studio, pump.id, { ...done, ...o })
+  }
+  assert.throws(() => submit({ result: "passed" }), /Follow-up/)
+  assert.throws(() => submit({ checks: [a, a] }), /unique/)
+  assert.throws(() => submit({ checks: [{ ...a, state: "pending" }] }), /Complete/)
+  assert.throws(() => submit({ checks: [{ ...a, note: " " }] }), /finding/)
+  const [completed, next] = submit({}).marks[0].asset.orders
+  assert.deepEqual(inspectOrder(completed), { total: 1, answered: 1, failed: [a] })
+  assert.equal(next.checks[0].label, a.label)
+  assert.notEqual(next.checks[0].id, a.id)
+  assert.equal(next.checks[0].state, "pending")
+  assert.equal(next.checks[0].note, "")
+})
