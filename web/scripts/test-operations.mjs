@@ -565,3 +565,18 @@ test("portfolio handoff includes all matching rows across list pages and scopes 
   assert(!csv(table).includes('"West"'))
   assert.equal(assetExport(rows).rows.length, 102)
 })
+test("activity uses inclusive local days and exports UTC times without extra actor data", async () => {
+  const { logSlice, logTable } = await import("../src/operations/activity.ts")
+  const time = new Date(2027, 2, 14, 23, 59).getTime()
+  const event = { time, actor: "Field", summary: "@test", action: "edit", id: 5, token: "never" }
+  const rows = logSlice([event, { ...event, action: "share" }, { ...event, time: time + 120000 }], {
+    start: "2027-03-14",
+    end: "2027-03-14",
+    action: "edit",
+    query: "FIELD",
+  })
+  assert.equal(rows.length, 1)
+  const out = csv(logTable(model, rows))
+  assert(!out.includes("never"))
+  assert(out.includes(new Date(time).toISOString()) && out.includes("'@test"))
+})

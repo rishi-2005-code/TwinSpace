@@ -2,6 +2,9 @@ import { useEffect, useState } from "react"
 import { UserPlus, UserMinus, RefreshCw, ShieldCheck } from "lucide-react"
 import { api } from "../api"
 import { type Member, type Twin, type Team, type ActivityEntry, niceError } from "../types"
+import { logSlice, logTable, type LogFilter } from "./activity"
+import { csv } from "./reports"
+import { saveFile, titleFile } from "../types"
 import { Icon, Spin, ErrorLine } from "../ui"
 
 export function TeamPanel({ twin }: { twin: Twin }) {
@@ -12,6 +15,12 @@ export function TeamPanel({ twin }: { twin: Twin }) {
   const [username, setName] = useState(""),
     [role, setRole] = useState<Member["role"]>("viewer")
   const [limit, setLimit] = useState(12)
+  const [filter, setFilter] = useState<LogFilter>({ query: "", action: "", start: "", end: "" })
+  const patch = (values: Partial<LogFilter>) => {
+    setFilter({ ...filter, ...values })
+    setLimit(12)
+  }
+  const events = logSlice(log, filter)
   const id = twin.id
   async function refresh(action?: () => Promise<unknown>) {
     setBusy(true)
@@ -128,7 +137,74 @@ export function TeamPanel({ twin }: { twin: Twin }) {
       )}
       <h3>Activity</h3>
       {log.length === 0 && !busy && <p className="helper">No activity recorded yet.</p>}
-      {log.slice(0, limit).map((event) => (
+      {log.length > 0 && (
+        <>
+          <div className="opsBar">
+            <input
+              type="search"
+              aria-label="Search activity"
+              placeholder="Search people or activity"
+              value={filter.query}
+              onChange={(e) => patch({ query: e.target.value })}
+            />
+            <select
+              aria-label="Activity category"
+              value={filter.action}
+              onChange={(e) => patch({ action: e.target.value })}
+            >
+              <option value="">All actions</option>
+              {Array.from(new Set(log.map((e) => e.action)))
+                .sort()
+                .map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+            </select>
+            <button
+              className="secondary"
+              disabled={busy || !events.length}
+              onClick={() =>
+                saveFile(
+                  new Blob([csv(logTable(twin, events))], { type: "text/csv;charset=utf-8" }),
+                  titleFile(twin) + "-activity.csv",
+                )
+              }
+            >
+              Export activity
+            </button>
+          </div>
+          <div className="formRow">
+            <label>
+              From
+              <input
+                type="date"
+                value={filter.start}
+                max={filter.end || undefined}
+                onChange={(e) => patch({ start: e.target.value })}
+              />
+            </label>
+            <label>
+              Through
+              <input
+                type="date"
+                value={filter.end}
+                min={filter.start || undefined}
+                onChange={(e) => patch({ end: e.target.value })}
+              />
+            </label>
+          </div>
+          <p className="helper" role="status">
+            {filter.end && filter.start > filter.end
+              ? "Choose an end date on or after the start."
+              : events.length +
+                " of " +
+                log.length +
+                " recent events · local dates · latest 500 retained"}
+          </p>
+        </>
+      )}
+      {events.slice(0, limit).map((event) => (
         <div className="event" key={event.id}>
           <p>{event.summary}</p>
           <small>
@@ -136,7 +212,7 @@ export function TeamPanel({ twin }: { twin: Twin }) {
           </small>
         </div>
       ))}
-      {log.length > limit && (
+      {events.length > limit && (
         <button className="textButton" onClick={() => setLimit((n) => n + 30)}>
           Show earlier events
         </button>
