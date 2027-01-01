@@ -155,3 +155,28 @@ test("flooring, signage and glazing generate real, reusable texture maps offline
   assert(group.children.length > 10)
   parts.dispose()
 })
+
+test("all furnished rooms have an unobstructed entrance and an unbroken route to the window", async () => {
+  const { furnishings } = await import("../src/walk/rooms.ts")
+  const { furniture } = await import("../src/walk/furnish.ts")
+  for (const width of [5, 6.4, 14])
+    for (const depth of [5, 7.2, 10.4, 14]) {
+      const plan = floorPlan(
+        furnishings.flatMap((use) => [1, -1].map(() => ({ ...newRoom(use), width, depth }))),
+      )
+      for (const s of plan.suites) {
+        const obstacles = furniture(s).map((f) => f.bounds)
+        for (const ob of obstacles) {
+          assert(Math.abs(s.x - ob.x) + ob.w / 2 < s.w / 2 - 0.08)
+          assert(Math.abs(s.z - ob.z) + ob.d / 2 < s.d / 2 - 0.08)
+        }
+        const body = spawn({ x: 0, z: s.z, yaw: arrival(s).yaw })
+        const walls = [...plan.walls, ...obstacles]
+        for (let i = 0; i < 90; i++)
+          step(body, { ...idle(), forward: 1, jog: true }, 1 / 20, (p, d) => slide(p, d, walls))
+        assert.equal(currentRoom(plan, body), s)
+        assert(Math.abs(s.x - body.x) > s.w / 2 - 0.4, s.room.use + " has an obstruction")
+        assert(Math.abs(body.z - s.z) < 1e-5, [s.room.use, width, depth].join(" "))
+      }
+    }
+})
