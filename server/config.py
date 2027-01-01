@@ -35,3 +35,7 @@ MAX_JOB_SECONDS = integer("TWINSPACE_JOB_TIMEOUT", 3600)
 THREADS = min(integer("TWINSPACE_THREADS", 2), os.cpu_count() or 1)
 SESSION_SECONDS = integer("TWINSPACE_SESSION_HOURS", 90 * 24, maximum=24 * 365) * 3600
 SECURE_COOKIES = flag("TWINSPACE_SECURE_COOKIES", False)
+
+ALLOWED_HOSTS = [
+    s.strip().lower() for s in os.getenv("TWINSPACE_ALLOWED_HOSTS", "").split(",") if s.strip()
+]

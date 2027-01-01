@@ -86,3 +86,12 @@ def test_revoke_other_sessions(client):
     assert client.get("/api/workspace").json()["username"] == "Station7"
     with store.connect() as db:
         assert store.identity(db, first[store.COOKIE]) is None
+
+
+def test_browser_isolation_headers(client):
+    response = client.get("/api/workspace")
+    assert response.headers["cross-origin-resource-policy"] == "same-origin"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+    assert "no-store" in response.headers["cache-control"]
+    assert "geolocation=()" in response.headers["permissions-policy"]

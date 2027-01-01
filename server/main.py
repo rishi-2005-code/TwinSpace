@@ -7,9 +7,10 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import accounts, collaboration, projects, readings, store
-from .config import MAX_BATCH, WEB
+from .config import ALLOWED_HOSTS, MAX_BATCH, WEB
 from .jobs import Queue
 
 
@@ -30,6 +31,10 @@ async def lifespan(app):
 app = FastAPI(title="TwinSpace", version="2.0", lifespan=lifespan, docs_url=None, redoc_url=None)
 
 
+if ALLOWED_HOSTS:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS, www_redirect=False)
+
+
 @app.middleware("http")
 async def guard(request: Request, call_next):
     path = request.url.path
@@ -48,6 +53,9 @@ async def guard(request: Request, call_next):
         response.headers["cache-control"] = "private, no-store"
     response.headers["x-content-type-options"] = "nosniff"
     response.headers["referrer-policy"] = "no-referrer"
+    response.headers["permissions-policy"] = "microphone=(), geolocation=(), payment=(), usb=()"
+    response.headers["cross-origin-resource-policy"] = "same-origin"
+    response.headers["x-frame-options"] = "DENY"
     response.headers["content-security-policy"] = (
         "default-src 'self'; frame-ancestors 'none'; form-action 'self'; object-src 'none'; base-uri 'none'; img-src 'self' blob: data:; "
         "style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' blob:"
