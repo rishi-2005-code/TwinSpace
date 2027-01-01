@@ -113,3 +113,26 @@ npm --prefix web run build
 ```
 
 The sample renderer uses Embree for ray tracing. The production worker reads only images when creating a reconstruction. It has no access to the sample model as an input to matching or fusion.
+
+## Restrict access on an internal network
+
+The on-device site does not use this API. The server defaults keep the personal installation workflow. For a shared server, restrict it to your network or identity gateway, set the following in the Compose environment and use a trusted HTTPS reverse proxy. Replace the example hostname with the host forwarded by your proxy. Retain the loopback name for the container health check.
+
+```dotenv
+TWINSPACE_ALLOW_REGISTRATION=0
+TWINSPACE_ALLOW_GUEST_BUILDS=0
+TWINSPACE_ALLOWED_HOSTS=studio.example.org,127.0.0.1
+TWINSPACE_SECURE_COOKIES=1
+TWINSPACE_SESSION_HOURS=12
+```
+
+A secure cookie requires HTTPS outside localhost. Set a lifetime of 1–8,760 hours. Newly issued cookies use this value. Existing sessions keep their original expiry. Sign out other browsers from **Manage account**. This revokes account sessions without changing device keys. Registration and build restrictions are independent. Restricting guest builds prevents new jobs and retries. It preserves existing guest data.
+
+Create staff accounts locally with access to the server data volume. The commands prompt privately for a new password twice. Keep usernames unique ignoring case. With Docker use
+
+```sh
+docker compose exec studio python -m server.manage create-user building_ops
+docker compose exec studio python -m server.manage reset-password building_ops
+```
+
+For a native install run the same Python commands with the installation's environment and data path. Verify identity through your organization before resetting a password. Resetting revokes all sessions for that account. Projects and shared access remain intact. The operator must already have access to the deployment. No administrator endpoint is exposed over HTTP.
