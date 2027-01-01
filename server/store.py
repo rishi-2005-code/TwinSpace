@@ -132,6 +132,10 @@ def initialize():
           );
           CREATE INDEX IF NOT EXISTS pin_readings ON readings(project,pin,id DESC);
         """)
+        # Add provenance without guessing how prior readings were entered.
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(readings)")}
+        if "source" not in columns:
+            db.execute("ALTER TABLE readings ADD COLUMN source TEXT NOT NULL DEFAULT 'unknown'")
         db.execute("DELETE FROM sessions WHERE expires<=?", (now(),))
 
 

@@ -22,7 +22,7 @@ def require_sensor(row, pin):
         raise HTTPException(404, "Sensor pin not found.")
 
 
-def add(db, pid, pin, value):
+def add(db, pid, pin, value, source="manual"):
     stamp = now()
     prev = db.execute(
         "SELECT time FROM readings WHERE project=? AND pin=? ORDER BY id DESC LIMIT 1", (pid, pin)
@@ -30,7 +30,8 @@ def add(db, pid, pin, value):
     if prev and stamp - prev[0] < 1000:
         raise HTTPException(429, "Wait a second between readings.", headers={"Retry-After": "1"})
     db.execute(
-        "INSERT INTO readings(project,pin,time,value) VALUES (?,?,?,?)", (pid, pin, stamp, value)
+        "INSERT INTO readings(project,pin,time,value,source) VALUES (?,?,?,?,?)",
+        (pid, pin, stamp, value, source),
     )
     db.execute(
         """DELETE FROM readings WHERE project=? AND pin=? AND id<=(
@@ -78,7 +79,7 @@ def values(pid: str, owner: str = Depends(user), full: bool = False):
                 continue
             pin = mark["id"]
             history = db.execute(
-                """SELECT time,value FROM readings WHERE project=? AND pin=?
+                """SELECT time,value,source FROM readings WHERE project=? AND pin=?
                                     ORDER BY id DESC LIMIT ?""",
                 (pid, pin, 1000 if full else 64),
             )
@@ -96,4 +97,4 @@ def ingest(pid: str, pin: str, reading: Reading, authorization: str = Header(def
             or not hmac.compare_digest(key[0], digest(authorization[7:]))
         ):
             raise HTTPException(401, "Invalid sensor key.")
-        return add(db, pid, pin, reading.value)
+        return add(db, pid, pin, reading.value, "device")
