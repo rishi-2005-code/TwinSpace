@@ -74,7 +74,9 @@ def describe_changes(row, change: Change) -> str:
     if change.category and change.category != row["category"]:
         edits.append("Changed category")
     if change.studio:
-        before = json.loads(row["studio"])
+        # Hydrate defaults on both sides. An old project gaining new optional fields
+        # has no inspection changes merely because a user adjusts its scale.
+        before = Studio.model_validate_json(row["studio"]).model_dump(mode="json")
         if change.studio.scale != before["scale"] or change.studio.unit != before["unit"]:
             edits.append("Changed scale or units")
         old = {m["id"]: m for m in before["marks"]}
@@ -90,7 +92,15 @@ def describe_changes(row, change: Change) -> str:
                 old_orders = {order["id"]: order for order in previous}
                 for order in current:
                     if order != old_orders.get(order["id"]):
-                        edits.append(f"{mark.label} · {order['title']} ({order['status']})")
+                        summary = f"{mark.label} · {order['title']} ({order['status']})"
+                        checks = order["checks"]
+                        if checks:
+                            complete = sum(c["state"] != "pending" for c in checks)
+                            failed = sum(c["state"] == "failed" for c in checks)
+                            summary += f" · {complete}/{len(checks)} checked · {failed} failed"
+                        if order["followUpOf"]:
+                            summary += " · Corrective work"
+                        edits.append(summary)
                 if len(previous) > len(current):
                     edits.append(f"Removed work records · {mark.label}")
             elif any(v != prior.get(k) for k, v in data.items() if k in prior or v):

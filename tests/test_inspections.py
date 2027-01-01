@@ -110,3 +110,25 @@ def test_full_register_edits_use_the_project_limit_only(client):
     )
     assert client.post(uri + "/sensors/p/values", content=b"x" * (1024**2 + 5)).status_code == 413
     assert client.patch(uri, headers={"Content-Length": str(12 * 1024**2 + 1)}).status_code == 413
+
+
+def test_activity_notes_inspection_progress_without_echoing_findings():
+    from server.collaboration import describe_changes
+    from server.schemas import Change
+
+    legacy = {"marks": [pin([closed])], "unit": "m", "scale": None}
+    row = {"studio": json.dumps(legacy)}
+    change = Change(revision=0, studio={**legacy, "scale": 2})
+    assert describe_changes(row, change) == "Changed scale or units"
+    task = dict(
+        id="work",
+        title="Follow-up",
+        due="2027-01-04",
+        created=30,
+        followUpOf="inspection",
+        checks=[failed],
+    )
+    change = Change(revision=0, studio={"marks": [pin([closed, task])]})
+    entry = describe_changes(row, change)
+    assert "1/1 checked · 1 failed" in entry and "Corrective work" in entry
+    assert failed["note"] not in entry and closed["title"] not in entry
