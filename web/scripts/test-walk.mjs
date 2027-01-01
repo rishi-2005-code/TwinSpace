@@ -410,3 +410,36 @@ test("follow camera retracts against walls, restores its distance smoothly and l
     assert(camera.position.y > 0.1 && camera.position.y < 2.5)
   }
 })
+
+test("guided routes reach every room continuously through doorways and around furnishings", async () => {
+  const { pathTo, guide } = await import("../src/walk/route.ts")
+  const { furniture } = await import("../src/walk/furnish.ts")
+  for (const category of ["Residential", "Industrial"]) {
+    const rooms = suggestedRooms({ category }),
+      plan = floorPlan(rooms)
+    const solids = [...plan.walls, ...plan.suites.flatMap((s) => furniture(s).map((f) => f.bounds))]
+    const b = spawn(start)
+    assert.deepEqual(pathTo(plan, solids, b, { x: 100, z: 100 }), [])
+    for (const s of plan.suites) {
+      const goal = arrival(s)
+      const path = pathTo(plan, solids, b, goal)
+      assert(path.length > 0)
+      const next = guide(path, goal.yaw)
+      let done = false
+      for (let i = 0; i < 900; i++) {
+        const dt = 0.067,
+          frame = next(b, dt, true)
+        assert(!frame.blocked)
+        if (frame.done) {
+          done = true
+          break
+        }
+        step(b, frame.input, dt, (p, d) => slide(p, d, solids))
+      }
+      assert(done)
+      assert.equal(currentRoom(plan, b), s)
+      assert(Math.hypot(b.x - goal.x, b.z - goal.z) < 0.3)
+      assert(Math.cos(b.yaw - goal.yaw) > 0.99)
+    }
+  }
+})
