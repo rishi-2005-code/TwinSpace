@@ -16,16 +16,17 @@ from .jobs import Queue
 
 @asynccontextmanager
 async def lifespan(app):
-    store.initialize()
-    jobs = Queue()
-    app.state.jobs = jobs
-    task = asyncio.create_task(jobs.loop())
-    try:
-        yield
-    finally:
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+    with store.exclusive_installation():
+        store.initialize()
+        jobs = Queue()
+        app.state.jobs = jobs
+        task = asyncio.create_task(jobs.loop())
+        try:
+            yield
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 app = FastAPI(title="TwinSpace", version="2.0", lifespan=lifespan, docs_url=None, redoc_url=None)

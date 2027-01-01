@@ -26,6 +26,23 @@ def digest(token: str):
 
 
 @contextmanager
+def exclusive_installation():
+    """Lease the scheduler on a separate DB, leaving normal writes available."""
+    DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
+    lease = sqlite3.connect(DATA / ".scheduler.db", timeout=0)
+    try:
+        try:
+            lease.execute("BEGIN EXCLUSIVE")
+        except sqlite3.OperationalError as exc:
+            raise RuntimeError(
+                "Cannot acquire the installation lock. Run one TwinSpace server per volume."
+            ) from exc
+        yield
+    finally:
+        lease.close()
+
+
+@contextmanager
 def connect(*, write=False):
     db = sqlite3.connect(DATABASE, timeout=12)
     db.row_factory = sqlite3.Row

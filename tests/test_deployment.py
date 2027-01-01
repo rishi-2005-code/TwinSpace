@@ -95,3 +95,18 @@ def test_browser_isolation_headers(client):
     assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
     assert "no-store" in response.headers["cache-control"]
     assert "geolocation=()" in response.headers["permissions-policy"]
+
+
+def test_installation_lease_is_exclusive_and_released_on_error(isolated):
+    from server import store
+
+    with (
+        store.exclusive_installation(),
+        pytest.raises(RuntimeError, match="one TwinSpace server"),
+        store.exclusive_installation(),
+    ):
+        pytest.fail("Second server acquired an active installation")
+    with store.exclusive_installation():
+        store.initialize()
+        with store.connect(write=True) as db:
+            db.execute("SELECT * FROM projects")
