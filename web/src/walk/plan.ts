@@ -6,7 +6,7 @@ export type Suite = Box & { room: Room; index: number; sign: number; door: Posit
 export const hall = 1.8
 export const aperture = 1.68
 export const lobby = { x: 0, z: 3.65, w: 9.6, d: 7.3 }
-export const start = { x: 0, z: 5.3, yaw: 0 }
+export const start = { x: 0, z: 4.05, yaw: 0 }
 export function local(suite: Suite, x: number, z: number) {
   return { x: suite.x + suite.sign * z, z: suite.z - suite.sign * x }
 }
