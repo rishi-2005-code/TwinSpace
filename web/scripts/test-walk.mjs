@@ -180,3 +180,31 @@ test("all furnished rooms have an unobstructed entrance and an unbroken route to
       }
     }
 })
+
+test("interior photo processing respects the byte limit and retains the panorama aspect ratio", async () => {
+  const { prepareRoomPhoto, encodeRoomPhoto, canSurround, proportions, roomPhoto } =
+    await import("../src/walk/images.ts")
+  const { createCanvas } = await import("@napi-rs/canvas")
+  const image = createCanvas(2600, 1300),
+    ctx = image.getContext("2d")
+  const data = ctx.createImageData(2600, 1300)
+  let state = 72
+  for (let i = 0; i < data.data.length; i++) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    data.data[i] = i % 4 === 3 ? 255 : state >>> 24
+  }
+  ctx.putImageData(data, 0, 0)
+  const canvas = createCanvas(10, 10)
+  const jpeg = encodeRoomPhoto(image, 2600, 1300, canvas)
+  assert(jpeg.startsWith("/9j/") && jpeg.length <= 600000)
+  const room = { ...newRoom(), jpeg, panorama: true }
+  validateRooms([room], 0)
+  assert(canSurround(proportions({}, room)))
+  assert(roomPhoto({}, room).startsWith("data:image/jpeg;base64,/9j/"))
+  assert(
+    !canSurround(proportions({ photos: [{ width: 1200, height: 900 }] }, { ...newRoom(), source: 0 })),
+  )
+  assert.throws(() => encodeRoomPhoto(image, 50, 100, canvas))
+  assert.throws(() => encodeRoomPhoto(image, 16384, 16384, canvas))
+  await assert.rejects(() => prepareRoomPhoto({ type: "image/svg+xml", size: 500 }))
+})
