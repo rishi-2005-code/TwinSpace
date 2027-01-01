@@ -83,3 +83,30 @@ def test_corrective_links_are_unambiguous_and_cannot_be_reassigned():
         with pytest.raises(HTTPException) as exc:
             protect_records(row, Studio(marks=[pin([closed, second, {**task, "followUpOf": relink}])]))
         assert exc.value.status_code == 409
+
+
+def test_full_register_edits_use_the_project_limit_only(client):
+    from test_studio import create
+
+    from server import store
+
+    pid = create(client)
+    uri = "/api/projects/" + pid
+    with store.connect(write=True) as db:
+        db.execute("UPDATE projects SET status='ready' WHERE id=?", (pid,))
+    checks = [{**failed, "note": "检查" * 120, "id": str(k)} for k in range(12)]
+    marks = []
+    for i in range(2):
+        mark = pin([{**closed, "checks": checks, "id": f"o-{i}-{n}"} for n in range(250)])
+        mark["id"] = f"asset-{i}"
+        mark["asset"]["tag"] = f"HVAC-{i}"
+        marks.append(mark)
+    payload = {"revision": 0, "studio": {**store.EMPTY, "marks": marks}}
+    assert len(json.dumps(payload, ensure_ascii=False).encode()) > 1024**2
+    result = client.patch(uri, json=payload)
+    assert result.status_code == 200
+    assert (
+        result.json()["studio"]["marks"][1]["asset"]["orders"][-1]["checks"][0]["note"] == "检查" * 120
+    )
+    assert client.post(uri + "/sensors/p/values", content=b"x" * (1024**2 + 5)).status_code == 413
+    assert client.patch(uri, headers={"Content-Length": str(12 * 1024**2 + 1)}).status_code == 413

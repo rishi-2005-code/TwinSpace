@@ -47,11 +47,21 @@ async def guard(request: Request, call_next):
         if not path.startswith("/api/ingest/") and request.headers.get("x-twinspace") != "studio":
             return JSONResponse({"detail": "Missing studio header."}, 403)
         length = request.headers.get("content-length", "0")
-        limit = MAX_BATCH + 256 * 1024 if path == "/api/projects" else 1024 * 1024
+        limit = 1024 * 1024
+        if path == "/api/projects" and request.method == "POST":
+            limit = MAX_BATCH + 256 * 1024
+        elif request.method == "PATCH" and path.startswith("/api/projects/") and path.count("/") == 3:
+            # A complete register can include 500 orders with 12 multilingual findings apiece.
+            limit = 12 * 1024 * 1024
         if request.headers.get("transfer-encoding") or not length.isdecimal():
             return JSONResponse({"detail": "Use a request with a known content length."}, 411)
         if len(length) > 12 or int(length) > limit:
-            return JSONResponse({"detail": "Request too large. Upload up to 512 MB at a time."}, 413)
+            return JSONResponse(
+                {
+                    "detail": f"Request too large. This endpoint accepts up to {limit // (1024 * 1024)} MiB."
+                },
+                413,
+            )
     response = await call_next(request)
     if path.startswith("/api/"):
         response.headers["cache-control"] = "private, no-store"
