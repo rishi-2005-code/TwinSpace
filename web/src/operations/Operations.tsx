@@ -36,7 +36,16 @@ import {
   type Twin,
 } from "../types"
 import { Icon, Modal, Spin } from "../ui"
-import { summary, isLate, dayLabel, condition, orderStates, outcomes, nextDue } from "./records"
+import {
+  inspectOrder,
+  summary,
+  isLate,
+  dayLabel,
+  condition,
+  orderStates,
+  outcomes,
+  nextDue,
+} from "./records"
 import { downloadCAD, downloadCSV, downloadReport, type TableId, tables } from "./reports"
 import { ScaleCheck } from "./ScaleCheck"
 import { CapturePanel } from "./CapturePanel"
@@ -153,8 +162,20 @@ export function Operations(props: Props) {
       (!filter ||
         (filter === "overdue" && isLate(o)) ||
         (filter === "pending" && o.status !== "closed") ||
+        (filter === "inspections" && !!o.checks?.length) ||
+        (filter === "findings" && inspectOrder(o).failed.length > 0) ||
+        (filter === "attention" && o.result === "attention") ||
         filter === o.status) &&
-      includes(query, p.asset.tag, p.label, p.asset.zone, o.assignee, o.title, o.resolution),
+      includes(
+        query,
+        p.asset.tag,
+        p.label,
+        p.asset.zone,
+        o.assignee,
+        o.title,
+        o.resolution,
+        ...(o.checks ?? []).flatMap((c) => [c.label, c.note]),
+      ),
   )
   const signals = devices.filter(
     (p) =>
@@ -423,6 +444,9 @@ export function Operations(props: Props) {
                   <option value="open">Open</option>
                   <option value="active">In progress</option>
                   <option value="closed">Closed</option>
+                  <option value="inspections">With checklist</option>
+                  <option value="findings">Failed checks</option>
+                  <option value="attention">Follow-up needed</option>
                 </select>
                 {link("work", "CSV")}
                 {!readOnly && (
@@ -462,6 +486,14 @@ export function Operations(props: Props) {
                         <small>
                           {p.asset.tag} · {p.label}
                         </small>
+                        {!!o.checks?.length && (
+                          <small>
+                            {inspectOrder(o).answered}/{o.checks.length} checks
+                            {inspectOrder(o).failed.length
+                              ? " · " + inspectOrder(o).failed.length + " failed"
+                              : ""}
+                          </small>
+                        )}
                       </span>
                       <span>{o.assignee || "Unassigned"}</span>
                       <span>{priority(o.priority)}</span>

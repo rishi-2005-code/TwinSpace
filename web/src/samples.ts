@@ -1,3 +1,4 @@
+import { inspectionTemplate } from "./operations/inspection"
 import { addDays, isoDay } from "./operations/records"
 import data from "./samples.json"
 import type { Category, Pin, Twin, Vec, Sensors } from "./types"
@@ -78,6 +79,7 @@ export const examples: Twin[] = scenes.map(([id, name, category, annotations]) =
             assignee: owner,
             result: null,
             interval: i === 1 ? 30 : 90,
+            checks: i === 1 ? inspectionTemplate(system) : [],
           },
         ],
       }
