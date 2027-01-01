@@ -47,6 +47,7 @@ import { TeamPanel } from "./TeamPanel"
 interface Props {
   twin: Twin
   sensors: Sensors
+  sensorIssue: boolean
   save: (studio: Studio) => Promise<void>
   notify: (msg: string) => void
   close: () => void
@@ -250,6 +251,13 @@ export function Operations(props: Props) {
       close={close}
       locked={busy}
     >
+      {props.sensorIssue && (
+        <p role="status" className="errorLine">
+          <TriangleAlert />
+          Sensor refresh failed. Displayed readings and counts may be out of date. Retrying
+          automatically.
+        </p>
+      )}
       {trend ? (
         <SensorTrend
           twin={twin}

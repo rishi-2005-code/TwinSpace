@@ -209,22 +209,45 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
     .filter((m) => m.kind === "pin" && m.state === "sensor")
     .map((m) => m.id)
     .join("/")
+  const [sensorIssue, setSensorIssue] = useState(false)
+  const sensorRequest = useRef(0)
   const sensorRefresh = useCallback(async () => {
-    if (!twin.sample) setSensors(await api.sensors(twin.id))
+    if (twin.sample) return
+    const request = ++sensorRequest.current
+    try {
+      const values = await api.sensors(twin.id)
+      if (request !== sensorRequest.current) return
+      setSensors(values)
+      setSensorIssue(false)
+    } catch {
+      if (request !== sensorRequest.current) return
+      setSensorIssue(true)
+      throw new Error(
+        "The change was saved. Readings could not refresh. Check the connection before recording another value.",
+      )
+    }
   }, [twin.id, twin.sample])
   useEffect(() => {
-    if (!sensorIds) return
+    if (!sensorIds || twin.sample) {
+      setSensorIssue(false)
+      return
+    }
     let active = true
     const refresh = () => {
       if (active && !document.hidden) void sensorRefresh().catch(() => {})
     }
     refresh()
+    document.addEventListener("visibilitychange", refresh)
+    window.addEventListener("online", refresh)
     const id = window.setInterval(refresh, 6000)
     return () => {
       active = false
+      sensorRequest.current++
+      document.removeEventListener("visibilitychange", refresh)
+      window.removeEventListener("online", refresh)
       window.clearInterval(id)
     }
-  }, [sensorIds, sensorRefresh])
+  }, [sensorIds, sensorRefresh, twin.sample])
 
   const activate = (next: Tool, asset = false) => {
     if (readOnly && next !== "pan" && next !== "orbit") {
@@ -790,6 +813,11 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
           CPU view
         </span>
       )}
+      {sensorIssue && ready && !panel && (
+        <button className="sensorOffline" onClick={() => void sensorRefresh().catch(() => {})}>
+          <Radio /> Readings unavailable · Retry
+        </button>
+      )}
       {r.note && ready && !panel && !activeTool && (
         <button className="coverage" onClick={() => setPanel("details")} title={r.note}>
           <CircleHelp />
@@ -822,6 +850,7 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
       )}
       {ops && (
         <Operations
+          sensorIssue={sensorIssue}
           twin={twin}
           sensors={sensors}
           save={onSave}
