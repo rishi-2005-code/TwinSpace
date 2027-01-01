@@ -270,6 +270,27 @@ export function AccountDialog({
   const [password, setPassword] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const [sessionMessage, setSessionMessage] = useState("")
+  async function revokeOthers() {
+    if (busy || !confirm("Sign out all other browsers? Projects stay on the server.")) return
+    setBusy(true)
+    setError("")
+    setSessionMessage("")
+    try {
+      const { removed } = await api.revokeSessions()
+      setSessionMessage(
+        removed === 0
+          ? "No other active sessions."
+          : removed === 1
+            ? "Signed out one other session."
+            : "Signed out " + removed + " other sessions.",
+      )
+    } catch (e) {
+      setError(niceError(e))
+    } finally {
+      setBusy(false)
+    }
+  }
   const register = action === "register"
   const submit = async () => {
     setBusy(true)
@@ -295,6 +316,19 @@ export function AccountDialog({
           <LockKeyhole />
           Your twins remain in your account after signing out.
         </div>
+        <button type="button" className="optionLine restoreLink" onClick={revokeOthers} disabled={busy}>
+          <LockKeyhole />
+          <span>
+            <b>Sign out other sessions</b>
+            <small>Keep this browser signed in. Device keys stay active.</small>
+          </span>
+          <ChevronRight />
+        </button>
+        {sessionMessage && (
+          <p role="status" className="helper">
+            {sessionMessage}
+          </p>
+        )}
         <ErrorLine text={error} />
         <footer>
           <button className="secondary" disabled={busy} onClick={close}>

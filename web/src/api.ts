@@ -65,6 +65,7 @@ export const api = {
   workspace: () => (browser ? browser.then((b) => b.workspace()) : request<Workspace>("/workspace")),
   login: (action: "login" | "register", username: string, password: string) =>
     request("/account/" + action, "POST", { username, password }),
+  revokeSessions: () => request<{ removed: number }>("/sessions/others", "DELETE"),
   logout: () => request("/logout", "POST"),
   get: (id: string) => (browser ? browser.then((b) => b.get(id)) : request<Twin>("/projects/" + id)),
   edit: (p: Twin, change: Change) =>
