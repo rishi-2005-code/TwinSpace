@@ -101,3 +101,20 @@ test("repeated geometry shares allocations and releases its WebGL resources exac
   parts.dispose()
   assert.equal(disposed, 2)
 })
+
+test("the articulated gait solves ankle contact with fixed-length limbs at walk and jog speeds", async () => {
+  const { thigh, shin, ankle, hipHeight, gait, approachAngle } = await import("../src/walk/gait.ts")
+  for (const pace of [0, 0.5, 1, 1.35]) {
+    for (let i = 0; i < 90; i++) {
+      const phase = (i * 2 * Math.PI) / 90
+      const { hip, knee, foot, back, lift } = gait(phase, pace)
+      const y = hipHeight(phase, pace) - Math.cos(hip) * thigh - Math.cos(hip + knee) * shin
+      const z = -Math.sin(hip) * thigh - Math.sin(hip + knee) * shin
+      assert(Math.abs(y - ankle - lift) < 0.002)
+      assert(Math.abs(z - back) < 0.002)
+      assert(knee <= 0 && Number.isFinite(foot))
+      if (!lift) assert(Math.abs(hip + knee + foot) < 1e-8)
+    }
+  }
+  assert(Math.abs(approachAngle(3.13, -3.13, 1 / 60) - 3.13) < 0.01)
+})
