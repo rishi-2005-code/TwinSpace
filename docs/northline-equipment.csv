@@ -1,0 +1,4 @@
+Tag,Asset,System,Zone,Criticality,Responsible,Notes
+AHU-02,Ventilation unit,HVAC,Loading hall,high,Facilities,"Three roof fans, above the loading hall. Confirm tag against site records."
+EXT-04,Visitor exit,Structure,Office wing,normal,Site team,Use the visible entrance for the placement exercise.
+LGT-05,Facade lighting,Electrical,Main front,normal,Facilities,Confirm actual fixture location in the field.

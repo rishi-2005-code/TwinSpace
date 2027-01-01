@@ -33,6 +33,25 @@ Uncalibrated area and length values are relative. A changed scale updates all di
 - Choose **Start** when work begins. To finish, choose **Close order**, select the outcome, add a completion note and confirm. A repeating task creates a new open record due the specified number of calendar days after completion. For outstanding issues, use the linked corrective order described below.
 - Closed records cannot be edited in place. The project owner can permanently delete the entire asset and its work records or delete the project. Export records before retiring assets. Each project holds up to 250 annotations and 500 work orders, with a maximum of 250 orders per asset.
 
+## Bring in a spreadsheet
+
+Try [the Northline practice CSV](northline-equipment.csv) on **Northline Works**. In **Operations → Assets → Import**, choose the file. On a fresh example, the preview shows one update and two new tags. Select **Place 2 in 3D**. Pick a surface for each new item, then choose **Review**. Use **Undo position** for a misplaced point. Inspect the proposed values. **Apply changes** saves the whole batch at once. Cancel to discard it.
+
+For a live project, back up your twin and download its current asset CSV first. Only use coordinates from that same reconstruction. The location of an existing tag stays fixed. Importing a register never removes tags omitted from the sheet. It leaves readings, orders and calibrated distances intact.
+
+| Column | Interpretation |
+| --- | --- |
+| Tag | Required. Unique within the file, matched ignoring case. Start with a letter or digit. Up to 40 letters, digits, dots, dashes, underscores and slashes. |
+| Asset | Name, required for new tags, up to 80 characters. |
+| System | Mechanical, Electrical, HVAC, Plumbing, Structure, Fire safety, Controls or Other. Omit this column to default new tags to Mechanical. |
+| Zone, Responsible | Optional text, up to 80 characters per field. |
+| Criticality | Low, normal, high or critical. Defaults to normal on new tags if omitted. |
+| Next due | Derived from work orders and ignored on import. |
+| Model XYZ | Three original Y-up model coordinates separated by a slash, such as 1.2 / 0.8 / -0.4. Leave blank for surface picking. Existing tags keep their full precision. |
+| Notes | Up to 1,500 characters. Quote commas and line breaks. Double any quotation marks inside a quoted field. |
+
+Use comma-delimited UTF-8 with one header row, at most 250 data rows and up to 2 MiB. Existing values survive when you **omit a column**. Blank cells in Zone, Responsible and Notes clear those fields. The importer rejects unrecognized columns, ambiguous tags, invalid values and changes that exceed the 250-annotation project limit. Download the issue list to locate invalid lines. Review again if another person has saved the project in the meantime.
+
 ## Run a field inspection
 
 1. Open **Operations → Work orders**. Add up to 12 checklist items or choose the asset system’s template. Adapt each prompt to your approved procedures. Use qualified personnel and approved access methods. The templates cover visible observations only.
