@@ -24,3 +24,6 @@ site-dist/
 
 # Portable backups contain site photos and operational records.
 *.twinspace
+
+# Server disaster recovery snapshots
+*.tsbackup/

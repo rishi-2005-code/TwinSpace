@@ -5,10 +5,11 @@ import getpass
 import json
 import secrets
 import sqlite3
+from pathlib import Path
 
 from pydantic import ValidationError
 
-from . import inventory, store
+from . import inventory, snapshot, store
 from .accounts import hasher
 from .schemas import Credentials
 
@@ -59,11 +60,17 @@ def main(argv=None):
     reset = commands.add_parser("reset-password", help="Set a new password and sign out all sessions")
     reset.add_argument("username")
     commands.add_parser("check", help="Check the stopped installation and report its file inventory")
+    backup = commands.add_parser(
+        "backup", help="Copy a stopped installation to a new protected directory"
+    )
+    backup.add_argument("target", type=Path)
     args = parser.parse_args(argv)
     try:
         if args.action == "check":
             with store.exclusive_installation():
                 print(json.dumps(inventory.inspect(store.DATA)))
+        elif args.action == "backup":
+            print(json.dumps(snapshot.snapshot(args.target)))
         elif args.action == "create-user":
             credentials = _credentials(args.username)
             store.initialize()
