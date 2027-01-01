@@ -85,3 +85,29 @@
     text-align: left;
   }
 }
+
+.registerIssues .textButton {
+  float: right;
+  font-size: 12px;
+}
+.registerRows details {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.registerRows summary {
+  color: var(--violet);
+  cursor: pointer;
+  font-weight: 550;
+  font-size: 12px;
+}
+.registerRows details p {
+  white-space: pre-wrap;
+  margin: 7px 0;
+}
+.registerRows del {
+  color: #a43521;
+}
+.registerRows ins {
+  color: #097259;
+  text-decoration: none;
+}

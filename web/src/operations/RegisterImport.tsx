@@ -16,6 +16,24 @@ interface Props {
   done: (message: string) => void
 }
 
+function values(p: Omit<import("../types").AssetPin, "a">) {
+  return {
+    Asset: p.label,
+    System: p.asset.system,
+    Zone: p.asset.zone,
+    Criticality: p.asset.criticality,
+    Responsible: p.asset.owner,
+    Notes: p.body,
+  }
+}
+function downloadIssues(plan: RegisterPlan) {
+  const result = csv({
+    heading: "Register issues",
+    labels: ["Line", "Problem"],
+    rows: plan.errors.map((e) => [e.line, e.message]),
+  })
+  saveFile(new Blob([result], { type: "text/csv;charset=utf-8" }), "TwinSpace-register-issues.csv")
+}
 function template() {
   const content = csv({
     heading: "Assets",
@@ -111,6 +129,9 @@ export function RegisterImport({ twin, back, save, lock, busy, done }: Props) {
           </div>
           {!!plan.errors.length && (
             <div className="registerIssues" role="alert">
+              <button className="textButton" onClick={() => downloadIssues(plan)}>
+                Download issues
+              </button>
               <b>Correct the file and choose it again</b>
               {plan.errors.map((e) => (
                 <p key={e.line}>
@@ -135,6 +156,32 @@ export function RegisterImport({ twin, back, save, lock, busy, done }: Props) {
                   </small>
                 </span>
                 <strong className={r.action}>{!r.at ? "Needs position" : r.action}</strong>
+                {r.action !== "unchanged" && (
+                  <details>
+                    <summary>Review {r.action === "update" ? "changes" : "new asset"}</summary>
+                    {Object.entries(values(r.draft)).map(([field, value]) => {
+                      const old = r.before
+                        ? values(r.before)[field as keyof ReturnType<typeof values>]
+                        : undefined
+                      return old === value ? null : (
+                        <p key={field}>
+                          <b>{field}</b>{" "}
+                          {old !== undefined && (
+                            <>
+                              <del>{old || "Blank"}</del> →{" "}
+                            </>
+                          )}
+                          <ins>{value || "Blank"}</ins>
+                        </p>
+                      )
+                    })}
+                    {r.at && (
+                      <p>
+                        <b>Model XYZ</b> {r.at.map((v) => v.toFixed(4)).join(" / ")}
+                      </p>
+                    )}
+                  </details>
+                )}
               </article>
             ))}
           </div>
