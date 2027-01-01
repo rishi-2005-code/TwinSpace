@@ -30,8 +30,18 @@ Uncalibrated area and length values are relative. A changed scale updates all di
 - Select **Operations → Assets → Add asset**, then pick a 3D location. Give the pin a name and a unique tag such as `AHU-02`. Choose a system and criticality, then enter a zone and responsible person or team. Tags are case-insensitive within the twin. An existing pin can also be registered as an asset.
 - Filter by system or search tag, name, zone, owner and notes. Use the crosshair to locate an item in the model. **Open work** includes both open and in-progress records. **Overdue** uses the viewer’s local calendar date and excludes completed work.
 - Add a work order from the asset row or **Work orders**. Choose an assignee, priority, due date and optional repeat interval of 1–3,650 days. Assignees are text labels. Saving does not send a message or grant access.
-- Choose **Start** when work begins. To finish, choose **Close order**, select the outcome, add a completion note and confirm. A repeating task creates a new open record due the specified number of calendar days after completion. Record a corrective work order separately for outstanding issues.
+- Choose **Start** when work begins. To finish, choose **Close order**, select the outcome, add a completion note and confirm. A repeating task creates a new open record due the specified number of calendar days after completion. For outstanding issues, use the linked corrective order described below.
 - Closed records cannot be edited in place. The project owner can permanently delete the entire asset and its work records or delete the project. Export records before retiring assets. Each project holds up to 250 annotations and 500 work orders, with a maximum of 250 orders per asset.
+
+## Run a field inspection
+
+1. Open **Operations → Work orders**. Add up to 12 checklist items or choose the asset system’s template. Adapt each prompt to your approved procedures. Use qualified personnel and approved access methods. The templates cover visible observations only.
+2. Record **Pass**, **Fail** or **N/A** for each item. Save partial work to return to it. Each finding can have a note up to 240 characters. Use **With checklist** or **Failed checks** to find saved entries.
+3. Complete every item before closing. For each failure, describe the finding. The order must close as **Follow-up needed**. A recurring inspection starts with the same prompts and empty findings. Its next due date counts from completion.
+4. Reopen the completed record, choose **Create corrective order**, check assignment and due date, then save. Only one direct corrective order can follow each finding record. If the repair also needs follow-up, continue the chain from that order. A repeat inspection and corrective work are independent.
+5. In **Reports**, download **Inspection checklist** for per-item CSV records or print the site report. **Maintenance calendar** produces a one-time ICS file of open due dates in the local calendar. Reimporting can duplicate entries in some calendars. Completed work, future occurrences and automatic reminders are excluded.
+
+An inspection record is a site note. Continue to use the site’s required permits, certifications, escalation channels and independent checks.
 
 ## Monitor readings
 
@@ -51,7 +61,7 @@ Open **Operations → Sensors** to see the latest timestamp, value, recent trend
 | **Operations → Reports → Inspection report** | Self-contained HTML with site information, scan checks, equipment register, maintenance, sensor summary, measurements and notes. Open locally to print or save as PDF. |
 | **Operations → Reports → CSV** | Full project tables, independent of the current filters. Includes an option to export the retained reading history in UTC. |
 
-IFC and DXF use local axes `(x, −z, y)` and the scale in metres per model unit, including when the viewer displays feet. Before calibration, DXF uses unitless coordinates. Check the importing application’s unit setting. No georeferencing or survey control is implied. The IFC model represents one measured surface and separately located references. It does not classify walls, structural systems or hidden services. Work orders become IfcTask records associated with the asset. Dates and completion details are property values. IFC omits photo textures. Use the GLB for visual review.
+IFC and DXF use local axes `(x, −z, y)` and the scale in metres per model unit, including when the viewer displays feet. Before calibration, DXF uses unitless coordinates. Check the importing application’s unit setting. No georeferencing or survey control is implied. The IFC model represents one measured surface and separately located references. It does not classify walls, structural systems or hidden services. Work orders become IfcTask records associated with the asset. Dates, completion details, corrective order references and numbered inspection items are property values. IFC omits photo textures. Use the GLB for visual review.
 
 Photos, textures, labels, assignee names and notes can reveal sensitive operational details. Review the selected output before sharing. Spreadsheet exports quote text and prefix potentially active formula text with an apostrophe.
 
