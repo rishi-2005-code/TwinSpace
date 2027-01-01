@@ -4,12 +4,12 @@ import hmac
 import json
 import secrets
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 
 from .accounts import user
 from .collaboration import accessible, activity
 from .projects import owned
-from .schemas import Reading
+from .schemas import DeviceReading, Reading
 from .store import connect, digest, now
 
 router = APIRouter(prefix="/api")
@@ -22,7 +22,7 @@ def require_sensor(row, pin):
         raise HTTPException(404, "Sensor pin not found.")
 
 
-def add(db, pid, pin, value, source="manual"):
+def add(db, pid, pin, value, source="manual", event=None):
     stamp = now()
     prev = db.execute(
         "SELECT time FROM readings WHERE project=? AND pin=? ORDER BY id DESC LIMIT 1", (pid, pin)
@@ -30,8 +30,8 @@ def add(db, pid, pin, value, source="manual"):
     if prev and stamp - prev[0] < 1000:
         raise HTTPException(429, "Wait a second between readings.", headers={"Retry-After": "1"})
     db.execute(
-        "INSERT INTO readings(project,pin,time,value,source) VALUES (?,?,?,?,?)",
-        (pid, pin, stamp, value, source),
+        "INSERT INTO readings(project,pin,time,value,source,event) VALUES (?,?,?,?,?,?)",
+        (pid, pin, stamp, value, source, event),
     )
     db.execute(
         """DELETE FROM readings WHERE project=? AND pin=? AND id<=(
@@ -88,7 +88,13 @@ def values(pid: str, owner: str = Depends(user), full: bool = False):
 
 
 @router.post("/ingest/{pid}/{pin}", status_code=201)
-def ingest(pid: str, pin: str, reading: Reading, authorization: str = Header(default="")):
+def ingest(
+    pid: str,
+    pin: str,
+    reading: DeviceReading,
+    response: Response,
+    authorization: str = Header(default=""),
+):
     with connect(write=True) as db:
         key = db.execute("SELECT digest FROM ingests WHERE project=? AND pin=?", (pid, pin)).fetchone()
         if (
@@ -97,4 +103,16 @@ def ingest(pid: str, pin: str, reading: Reading, authorization: str = Header(def
             or not hmac.compare_digest(key[0], digest(authorization[7:]))
         ):
             raise HTTPException(401, "Invalid sensor key.")
-        return add(db, pid, pin, reading.value, "device")
+        # Scope duplicate detection to this specific credential generation.
+        event = digest(key[0] + ":" + reading.eventId) if reading.eventId else None
+        if event:
+            saved = db.execute(
+                "SELECT time,value FROM readings WHERE project=? AND pin=? AND event=?",
+                (pid, pin, event),
+            ).fetchone()
+            if saved:
+                if saved["value"] != reading.value:
+                    raise HTTPException(409, "This event ID was used for a different reading.")
+                response.status_code = 200
+                return dict(saved)
+        return add(db, pid, pin, reading.value, "device", event)

@@ -205,3 +205,7 @@ class Change(Data):
 
 class Reading(Data):
     value: Number
+
+
+class DeviceReading(Reading):
+    eventId: Id | None = None

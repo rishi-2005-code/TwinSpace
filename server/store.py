@@ -136,6 +136,11 @@ def initialize():
         columns = {row["name"] for row in db.execute("PRAGMA table_info(readings)")}
         if "source" not in columns:
             db.execute("ALTER TABLE readings ADD COLUMN source TEXT NOT NULL DEFAULT 'unknown'")
+        if "event" not in columns:
+            db.execute("ALTER TABLE readings ADD COLUMN event TEXT")
+        db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS reading_events ON readings(project,pin,event) WHERE event IS NOT NULL"
+        )
         db.execute("DELETE FROM sessions WHERE expires<=?", (now(),))
 
 
