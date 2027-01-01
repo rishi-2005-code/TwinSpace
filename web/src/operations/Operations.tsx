@@ -2,6 +2,7 @@ import { useState } from "react"
 import {
   Activity,
   Camera,
+  CalendarClock,
   Check,
   ChevronRight,
   ClipboardCheck,
@@ -24,7 +25,16 @@ import {
 } from "lucide-react"
 import { api } from "../api"
 import { onDevice } from "../browser/urls"
-import { niceError, systems, type Pin, type Pose, type Sensors, type Studio, type Twin } from "../types"
+import {
+  niceError,
+  titleFile,
+  systems,
+  type Pin,
+  type Pose,
+  type Sensors,
+  type Studio,
+  type Twin,
+} from "../types"
 import { Icon, Modal, Spin } from "../ui"
 import {
   inspectOrder,
@@ -37,6 +47,7 @@ import {
   nextDue,
 } from "./records"
 import { downloadCAD, downloadCSV, downloadReport, type TableId, tables } from "./reports"
+import { schedule, saveCalendar } from "./calendar"
 import { ScaleCheck } from "./ScaleCheck"
 import { CapturePanel } from "./CapturePanel"
 import { OrderEditor, type WorkDraft } from "./OrderEditor"
@@ -627,6 +638,20 @@ export function Operations(props: Props) {
                     <small>
                       Pins, distances and area outlines. Local Z-up coordinates in{" "}
                       {twin.studio.scale === null ? "relative units" : "metres"}.
+                    </small>
+                  </span>
+                  <Download />
+                </button>
+                <button
+                  className="optionLine"
+                  disabled={!open.length}
+                  onClick={() => saveCalendar(schedule([twin]), titleFile(twin))}
+                >
+                  <CalendarClock />
+                  <span>
+                    <b>Maintenance calendar · ICS</b>
+                    <small>
+                      {open.length} open due dates. Import as all-day events in your calendar.
                     </small>
                   </span>
                   <Download />

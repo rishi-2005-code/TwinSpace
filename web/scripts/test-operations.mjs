@@ -462,3 +462,33 @@ test("each defect has one direct corrective action, retained through transfer an
   linked.marks[0].asset.orders.reverse()
   assert.throws(() => projectData({ ...model, studio: linked }), /earlier/)
 })
+
+test("calendar export folds by octet, carries local due dates and resists content injection", async () => {
+  const { schedule, calendar } = await import("../src/operations/calendar.ts")
+  const task = {
+    ...newOrder(pump),
+    title: "Fan, ;\n" + "扇".repeat(32),
+    due: "2028-02-29",
+    interval: 30,
+  }
+  const site = {
+    ...model,
+    id: "site",
+    name: "West, north\r\nBEGIN:VEVENT",
+    studio: orderChange(model.studio, pump.id, task),
+  }
+  const entries = schedule([site])
+  const out = calendar(
+    [...entries, { ...entries[0], order: { ...task, status: "closed" } }],
+    new Date(0),
+  )
+  const lines = out.split("\r\n")
+  assert(lines.every((l) => Buffer.byteLength(l) <= 75))
+  assert.equal(lines.filter((l) => l === "BEGIN:VEVENT").length, 1)
+  assert(lines.includes("DTSTART;VALUE=DATE:20280229"))
+  assert(lines.includes("UID:site." + task.id + "@twinspace.local"))
+  assert(lines.includes("DTSTAMP:19700101T000000Z"))
+  assert(!out.includes("RRULE"))
+  assert(out.replaceAll("\r\n ", "").includes("扇".repeat(32)))
+  assert(out.endsWith("END:VCALENDAR\r\n"))
+})
