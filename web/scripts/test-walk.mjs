@@ -385,3 +385,28 @@ test("CPU interior rendering clips the floor at eye level and shows rotated canv
   p.dispose()
   raster.dispose()
 })
+
+test("follow camera retracts against walls, restores its distance smoothly and looks from eye level on demand", async () => {
+  const { cameraRig } = await import("../src/walk/camera.ts")
+  const { PerspectiveCamera, Vector3 } = await import("three")
+  const camera = new PerspectiveCamera()
+  const frame = cameraRig(camera),
+    p = spawn({ x: 0, z: 0, yaw: 0, pitch: 0 })
+  const behind = [{ x: 0, z: 1.4, w: 2, d: 0.18 }]
+  assert(frame(p, "third", 1 / 30, true, [], null, true).showBody)
+  assert(camera.position.z > 2.8)
+  assert(!frame(p, "third", 1 / 30, false, behind, null, true).showBody)
+  assert(camera.position.z < 1.1)
+  assert(frame(p, "third", 1 / 30, false, [], null, true).moving)
+  for (let i = 0; i < 60; i++) frame(p, "third", 1 / 30, false, [], null, true)
+  assert(camera.position.z > 2.8)
+  p.yaw = Math.PI / 2
+  assert(!frame(p, "first", 1 / 30, true, [], null, false).showBody)
+  assert(Math.abs(camera.position.y - 1.62) < 1e-6)
+  assert(camera.getWorldDirection(new Vector3()).x < -0.99)
+  for (const pitch of [-0.72, -1.35, 0.8, 1.32]) {
+    p.pitch = pitch
+    frame(p, "third", 1 / 30, true, [], null, false)
+    assert(camera.position.y > 0.1 && camera.position.y < 2.5)
+  }
+})
