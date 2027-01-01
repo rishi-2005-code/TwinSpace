@@ -492,3 +492,36 @@ test("calendar export folds by octet, carries local due dates and resists conten
   assert(out.replaceAll("\r\n ", "").includes("扇".repeat(32)))
   assert(out.endsWith("END:VCALENDAR\r\n"))
 })
+test("portfolio isolates sample records, orders month boundaries and surfaces unassigned follow-ups", async () => {
+  const { portfolio } = await import("../src/operations/portfolio.ts")
+  const base = { ...newOrder(pump), title: "Review" }
+  const create = (id, due, priority = "normal") => ({ ...base, id, due, priority })
+  const orders = [
+    create("a", "2027-02-08"),
+    create("b", "2027-02-07"),
+    create("c", "2027-01-31"),
+    create("d", "2027-01-30"),
+    create("e", "2027-01-31", "critical"),
+    { ...create("f", "2027-01-01"), result: "attention", status: "closed" },
+  ]
+  const site = {
+    ...model,
+    id: "live",
+    status: "ready",
+    studio: { ...model.studio, marks: [{ ...pump, asset: { ...pump.asset, orders } }] },
+  }
+  const result = portfolio(
+    [site, { ...site, sample: true }, { ...site, status: "failed" }],
+    false,
+    "2027-01-31",
+  )
+  assert.deepEqual(
+    result.jobs.map((x) => x.bucket),
+    ["late", "today", "today", "week", "later"],
+  )
+  assert.equal(result.jobs[1].order.priority, "critical")
+  assert.equal(result.equipment.length, 1)
+  assert.equal(result.findings[0].order.id, "f")
+  orders[1].followUpOf = "f"
+  assert.equal(portfolio([site], false).findings.length, 0)
+})
