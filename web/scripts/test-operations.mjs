@@ -803,3 +803,29 @@ test("file comparison retains equally named different camera frames and flags ex
   assert.equal((await exactCopies([a, c], AbortSignal.abort())).size, 0)
   assert.equal((await exactCopies([{ id: 0, file: "retained", retained: 0 }, a, b])).size, 0)
 })
+
+test("portable rooms retain their JPEG, reject unavailable references, and keep media out of model metadata", async () => {
+  const { readFile } = await import("node:fs/promises")
+  const { metadata } = await import("../src/metadata.ts")
+  const jpeg = (
+    await readFile(new URL("../public/samples/foundry/practice/01.jpg", import.meta.url))
+  ).toString("base64")
+  const room = {
+    id: "hall",
+    name: "Bay",
+    width: 8,
+    depth: 6,
+    use: "Gallery",
+    source: null,
+    jpeg,
+    panorama: false,
+  }
+  const site = { ...model, studio: { ...model.studio, rooms: [room] } }
+  assert.equal(projectData(site).studio.rooms[0].jpeg, jpeg)
+  assert(!JSON.stringify(metadata(site)).includes(jpeg.slice(0, 128)))
+  for (const bad of [{ source: 20, jpeg: null }, { jpeg: "/9j/wxyz" }, { source: 1 }, { width: 0 }]) {
+    assert.throws(() =>
+      projectData({ ...site, studio: { ...site.studio, rooms: [{ ...room, ...bad }] } }),
+    )
+  }
+})

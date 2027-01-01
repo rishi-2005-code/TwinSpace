@@ -177,7 +177,23 @@ test("a guest can build, reopen, calibrate, record a reading, export, rebuild an
   }
   const edited = await api.edit(twin, {
     name: "Factory wing",
-    studio: { ...twin.studio, marks: [pin], scale: 2.125 },
+    studio: {
+      ...twin.studio,
+      marks: [pin],
+      scale: 2.125,
+      rooms: [
+        {
+          id: "floor",
+          name: "Workshop",
+          use: "Workshop",
+          width: 7,
+          depth: 6,
+          source: 0,
+          jpeg: null,
+          panorama: false,
+        },
+      ],
+    },
   })
   await assert.rejects(api.edit(twin, { name: "Outdated" }), (e) => e.status === 409)
   await api.record(twin.id, pin.id, 17)

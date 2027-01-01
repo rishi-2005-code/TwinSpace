@@ -324,7 +324,7 @@ export async function upload(
     status: "queued",
     progress: 0,
     stage: "Waiting to start",
-    studio: { scale: null, unit: "m", marks: [] },
+    studio: { scale: null, unit: "m", marks: [], views: [], rooms: [] },
     revision: 0,
   }
   try {

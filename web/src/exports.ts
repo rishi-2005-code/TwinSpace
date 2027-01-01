@@ -1,28 +1,9 @@
+import { metadata } from "./metadata"
+export { metadata } from "./metadata"
 import { api } from "./api"
 import { asset, saveFile, titleFile, type Twin } from "./types"
 
 export type ExportKind = "glb" | "ply" | "json" | "png" | "twinspace" | "ifc"
-export function metadata(p: Twin) {
-  return {
-    format: "TwinSpace/2",
-    name: p.name,
-    category: p.category,
-    created: p.created || null,
-    source: p.sample
-      ? "Authored sample"
-      : p.result?.mode === "multi"
-        ? "Multi-view reconstruction"
-        : "Single-view depth estimate",
-    units: p.studio.scale ? "metres" : "relative",
-    metresPerModelUnit: p.studio.scale,
-    axes: "Y up. All annotation anchors, bounds and camera positions are in original model units.",
-    accuracy: "Estimates for visualization. Check on site before using dimensions.",
-    studio: p.studio,
-    photos: p.photos,
-    result: p.result,
-  }
-}
-
 // glTF permits application metadata in node.extras. Preserve the geometry,
 // image buffers and byte offsets while inserting the calibrated root transform.
 export function glbExport(bytes: ArrayBuffer, p: Twin) {

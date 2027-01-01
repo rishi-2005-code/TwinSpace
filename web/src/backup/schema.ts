@@ -1,3 +1,5 @@
+import { furnishings, validateRooms, type Room } from "../walk/rooms"
+import { jpegSize } from "./jpeg"
 import {
   categories,
   priorities,
@@ -98,6 +100,8 @@ function order(raw: unknown): Order {
     resolution,
     interval: int(o.interval, 3650),
   }
+  if (o.checks === undefined) delete record.checks
+  if (o.followUpOf === undefined) delete record.followUpOf
   validateInspection(record)
   return record
 }
@@ -195,7 +199,37 @@ export function savedView(raw: unknown): SavedView {
     },
   }
 }
-function studio(raw: unknown): Studio {
+function decodeRooms(values: unknown, photos: Twin["photos"]) {
+  const entries = list(values, 24)
+  const rooms: Room[] = entries.map((raw) => {
+    const r = dict(raw)
+    return {
+      id: id(r.id),
+      name: str(r.name, 60, true),
+      use: choice(r.use, furnishings),
+      width: num(r.width, 5, 14),
+      depth: num(r.depth, 5, 14),
+      source: r.source === null ? null : int(r.source, photos.length - 1),
+      jpeg: r.jpeg === null ? null : str(r.jpeg, 600000, true),
+      panorama: flag(r.panorama),
+    }
+  })
+  if (rooms.length) validateRooms(rooms, photos.length)
+  for (const room of rooms) {
+    const image = room.jpeg
+      ? jpegSize(Uint8Array.from(atob(room.jpeg), (c) => c.charCodeAt(0)))
+      : room.source === null
+        ? null
+        : photos[room.source]
+    if (image)
+      check(
+        Math.min(image.width, image.height) >= 64 &&
+          (!room.panorama || Math.abs(image.width / image.height - 2) <= 0.07),
+      )
+  }
+  return rooms
+}
+function studio(raw: unknown, photos: Twin["photos"]): Studio {
   const s = dict(raw)
   const marks = list(s.marks, 250).map(mark)
   const views = s.views === undefined ? [] : list(s.views, 24).map(savedView)
@@ -214,6 +248,7 @@ function studio(raw: unknown): Studio {
       }
     }
   return {
+    ...(s.rooms === undefined ? {} : { rooms: decodeRooms(s.rooms, photos) }),
     views,
     marks,
     scale: s.scale === null ? null : num(s.scale, Number.MIN_VALUE, 1e7),
@@ -269,7 +304,7 @@ export function projectData(raw: unknown): Snapshot {
   return {
     name: str(p.name, 80, true),
     category: choice(p.category, categories),
-    studio: studio(p.studio),
+    studio: studio(p.studio, photos),
     photos,
     result: result(p.result, photos.length),
   }
