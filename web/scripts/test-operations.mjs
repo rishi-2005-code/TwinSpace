@@ -284,3 +284,29 @@ test("sensor transport latency survives a portable archive and history export", 
   assert.equal(tables(model, sensors).history.rows[0].at(-1), 1)
   assert.equal(sensors.hvac.connected, false)
 })
+
+test("trend analysis keeps gaps separate, counts violations and scales by elapsed time", async () => {
+  const { analyze, chartScale } = await import("../src/operations/trends.ts")
+  const readings = [4, 3, 5, 20, 24, 27, 30, 4].map((value, i) => ({
+    value,
+    time: 1000 * i + (i >= 6 ? 900000 : 0),
+  }))
+  const result = analyze(pump, [...readings].reverse())
+  assert.deepEqual(
+    result.episodes.map((e) => [e.direction, e.peak, e.count]),
+    [
+      ["low", 3, 2],
+      ["high", 27, 2],
+      ["high", 30, 1],
+      ["low", 4, 1],
+    ],
+  )
+  assert.equal(result.gaps, 1)
+  assert.equal(result.alarms, 6)
+  assert.equal(result.mean, 14.625)
+  assert.equal(analyze(pump, readings, 60000, 910000).readings.length, 2)
+  assert.equal(analyze(pump, []).min, null)
+  assert.equal(chartScale(pump, []), null)
+  assert.equal(chartScale(pump, readings).x(453500), 0.5)
+  assert.equal(chartScale({ ...pump, high: null, low: null }, [readings[0]]).y(4), 0.5)
+})
