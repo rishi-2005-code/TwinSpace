@@ -86,3 +86,66 @@
     flex: 1 1 100%;
   }
 }
+
+.workloads {
+  font-size: 13px;
+  background: #f9f8fe;
+  border-radius: 11px;
+  margin: 13px 0;
+  padding: 13px;
+  color: #4d4770;
+}
+.workloads summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.workloads p {
+  margin: 12px 0 6px;
+  font-size: 12px;
+}
+.workloads div {
+  overflow: auto;
+  max-height: 245px;
+}
+.workloads table {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  border-spacing: 0;
+  font-size: 12px;
+}
+.workloads th,
+.workloads td {
+  padding: 5px;
+  white-space: nowrap;
+  text-align: center;
+}
+.workloads thead th {
+  position: sticky;
+  top: 0;
+  background: #f9f8fe;
+}
+.workloads th:first-child {
+  text-align: left;
+  max-width: 200px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.workloads td,
+.workloads tbody th {
+  border-top: 1px solid #e6e2f3;
+}
+.workloads td button {
+  padding: 5px;
+  min-width: 34px;
+  border-radius: 7px;
+  font-weight: 600;
+  color: var(--violet);
+  background: #eeebfb;
+}
+.workloads td .late {
+  color: #a23e16;
+  background: #feede6;
+}
+.workloads button:hover {
+  box-shadow: 0 0 0 1px currentColor;
+}

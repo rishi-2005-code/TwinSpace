@@ -189,6 +189,68 @@ export function Portfolio({ twins, open, close }: Props) {
           </button>
         </div>
       )}
+      {view === "work" && team.length > 0 && (
+        <details className="workloads">
+          <summary>
+            Workload by assignee · {team.length} {team.length === 1 ? "group" : "groups"}
+          </summary>
+          <p>Open work by due date at the selected sites. Choose a count to filter the queue.</p>
+          <div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Assignee</th>
+                  {Object.values(buckets).map((name) => (
+                    <th key={name}>{name}</th>
+                  ))}
+                  <th>Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {team.map((t) => (
+                  <tr key={t.name}>
+                    <th scope="row">{t.name || "No assignee"}</th>
+                    {(["late", "today", "week", "later", "total"] as const).map((b) => (
+                      <td key={b}>
+                        {t[b] ? (
+                          <button
+                            className={b}
+                            aria-label={
+                              (t.name || "No assignee") +
+                              " · " +
+                              (b === "total" ? "All" : buckets[b]) +
+                              " · " +
+                              t[b]
+                            }
+                            onClick={(e) => {
+                              setFilter({
+                                site: filter.site,
+                                person: t.name,
+                                when: b === "total" ? "" : b,
+                              })
+                              setQuery("")
+                              setLimit(40)
+                              const panel = e.currentTarget.closest("details")
+                              if (panel) {
+                                panel.open = false
+                                panel.querySelector("summary")?.focus()
+                              }
+                            }}
+                          >
+                            {t[b]}
+                          </button>
+                        ) : (
+                          "–"
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
       {view === "findings" && (
         <p className="helper">Closed orders marked for follow-up without a linked corrective order.</p>
       )}
