@@ -118,3 +118,20 @@ test("the articulated gait solves ankle contact with fixed-length limbs at walk 
   }
   assert(Math.abs(approachAngle(3.13, -3.13, 1 / 60) - 3.13) < 0.01)
 })
+test("each avatar fits the doorway and stays grounded through an entire stride", async () => {
+  const { character, uniforms } = await import("../src/walk/character.ts")
+  const { Parts } = await import("../src/walk/pieces.ts")
+  const { Group, Box3 } = await import("three")
+  const parts = new Parts()
+  for (const uniform of Object.keys(uniforms)) {
+    const actor = character(parts, new Group(), uniform)
+    for (let i = 0; i < 32; i++) {
+      actor.pose({ ...spawn(start), pace: 1, stride: (i * Math.PI) / 16, vz: -1 }, 1 / 30)
+      const bounds = new Box3().setFromObject(actor.root, true)
+      assert(bounds.min.y > -0.012 && bounds.min.y < 0.015)
+      assert(bounds.max.y > 1.63 && bounds.max.y < 1.9)
+      assert(bounds.max.x - bounds.min.x < 1.2)
+    }
+  }
+  parts.dispose()
+})
