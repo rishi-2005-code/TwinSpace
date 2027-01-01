@@ -348,3 +348,40 @@ test("scan walking uses calibrated metres and aligns eye position with each reco
   cube.geometry.dispose()
   cube.material.dispose()
 })
+
+test("CPU interior rendering clips the floor at eye level and shows rotated canvas photos over solid walls", async () => {
+  const { Raster } = await import("../src/walk/raster.ts")
+  const T = await import("three")
+  const { createCanvas } = await import("@napi-rs/canvas")
+  const { Parts } = await import("../src/walk/pieces.ts")
+  const { painted, panel } = await import("../src/walk/surfaces.ts")
+  const p = new Parts(),
+    scene = new T.Scene(),
+    camera = new T.PerspectiveCamera(72, 1, 0.05, 40)
+  p.canvas = createCanvas
+  const floor = panel(p, scene, 0, -1, 0, 20, 20, new T.MeshBasicMaterial({ color: 0x449900 }))
+  floor.rotation.x = -Math.PI / 2
+  p.box(scene, 0, 0, -6, 8, 3, 0.2, "#362313", 0.06)
+  const mat = painted(p, "test", 8, 8, (c) => {
+    c.fillStyle = "#ff0000"
+    c.fillRect(0, 0, 8, 4)
+    c.fillStyle = "#0000ff"
+    c.fillRect(0, 4, 8, 4)
+  })
+  panel(p, scene, 0, 0, -2, 2, 1.8, mat)
+  const canvas = createCanvas(100, 100)
+  const raster = new Raster(canvas, createCanvas)
+  raster.size(100, 100)
+  raster.render(scene, camera)
+  const color = (x, y) => Array.from(canvas.getContext("2d").getImageData(x, y, 1, 1).data)
+  assert.deepEqual(color(51, 31), [255, 0, 0, 255])
+  assert.deepEqual(color(51, 66), [0, 0, 255, 255])
+  for (const x of [4, 23, 58, 93]) assert.deepEqual(color(x, 95), [68, 153, 0, 255])
+  camera.position.z = -1.99
+  camera.rotation.x = -1.48
+  raster.render(scene, camera)
+  assert.deepEqual(color(55, 61), [68, 153, 0, 255])
+  floor.material.dispose()
+  p.dispose()
+  raster.dispose()
+})
