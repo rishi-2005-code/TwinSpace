@@ -408,3 +408,13 @@ test("inspection templates cover every trade and create independent pending prom
     }
   }
 })
+
+test("printable checklists and CSV escape findings and preserve their order references", () => {
+  const c = { id: "item1", state: "failed", label: "Tag", note: "=bad()<img>" }
+  const order = { ...newOrder(pump), title: "Air unit", checks: [c] }
+  const site = { ...model, studio: orderChange(model.studio, pump.id, order) }
+  const log = tables(site, {}).inspections
+  assert.deepEqual(log.rows[0].slice(3), ["Tag", "Fail", c.note, order.id, "item1"])
+  assert(csv(log).includes("'=bad()"))
+  assert(report(site, {}).includes("=bad()&lt;img&gt;"))
+})
