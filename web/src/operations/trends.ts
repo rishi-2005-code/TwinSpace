@@ -90,3 +90,35 @@ export function chartScale(pin: Pin, readings: Reading[]) {
     y: (n: number) => (max + pad - n) / (max - min + 2 * pad),
   }
 }
+
+export function episodeTable(pin: Pin, episodes: Episode[], sample = false) {
+  return {
+    heading: "Threshold events",
+    labels: [
+      "Asset tag",
+      "Sensor",
+      "Direction",
+      "Limit",
+      "Extreme reading",
+      "Unit",
+      "First outside (UTC)",
+      "Last outside (UTC)",
+      "Reading count",
+      "Includes latest",
+      "Data",
+    ],
+    rows: episodes.map((event) => [
+      pin.asset?.tag,
+      pin.label,
+      event.direction,
+      event.direction === "low" ? pin.low : pin.high,
+      event.peak,
+      pin.unit,
+      new Date(event.start).toISOString(),
+      new Date(event.end).toISOString(),
+      event.count,
+      event.latest ? "yes" : "no",
+      sample ? "illustrative" : "observed",
+    ]),
+  }
+}

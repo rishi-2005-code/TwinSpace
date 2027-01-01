@@ -310,3 +310,26 @@ test("trend analysis keeps gaps separate, counts violations and scales by elapse
   assert.equal(chartScale(pump, readings).x(453500), 0.5)
   assert.equal(chartScale({ ...pump, high: null, low: null }, [readings[0]]).y(4), 0.5)
 })
+
+test("event log records the breached limits and UTC observations, including sample provenance", async () => {
+  const { analyze, episodeTable } = await import("../src/operations/trends.ts")
+  const times = [1000, 2000, 3000, 4000]
+  const { episodes } = analyze(
+    pump,
+    [3, 2, 9, 30].map((value, i) => ({ time: times[i], value })),
+  )
+  const out = episodeTable(pump, episodes, true)
+  assert.deepEqual(out.rows[0].slice(2), [
+    "low",
+    pump.low,
+    2,
+    pump.unit,
+    new Date(1000).toISOString(),
+    new Date(2000).toISOString(),
+    2,
+    "no",
+    "illustrative",
+  ])
+  assert.equal(out.rows[1].at(-2), "yes")
+  assert.equal(out.rows[1][3], pump.high)
+})

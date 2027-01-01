@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react"
 import { ArrowLeft, Activity, Crosshair, RefreshCw } from "lucide-react"
 import { api } from "../api"
-import { type Twin, type Pin, type Reading, niceError } from "../types"
+import { type Twin, type Pin, type Reading, niceError, saveFile, titleFile } from "../types"
 import { ErrorLine, Spin } from "../ui"
+import { csv } from "./reports"
 import { isAlarm } from "./records"
-import { analyze, chartScale, horizons } from "./trends"
+import { analyze, chartScale, horizons, episodeTable } from "./trends"
 import "./trends.css"
 
 const formatValue = (n: number | null) => (n === null ? "—" : String(Number(n.toPrecision(6))))
@@ -241,6 +242,60 @@ export function SensorTrend({ twin, pin, recent, back, inspect, locate }: Props)
               {gaps > 0 && " · " + gaps + " gaps longer than " + pin.staleMinutes + " min"}
             </p>
           </div>
+          {result.episodes.length > 0 && (
+            <section className="trendEvents">
+              <div className="trendHeader">
+                <h4>Threshold events ({result.episodes.length})</h4>
+                <button
+                  className="secondary"
+                  onClick={() =>
+                    saveFile(
+                      new Blob([csv(episodeTable(pin, result.episodes, twin.sample))], {
+                        type: "text/csv;charset=utf-8",
+                      }),
+                      titleFile(twin) + "-events.csv",
+                    )
+                  }
+                >
+                  Export events
+                </button>
+              </div>
+              <p>
+                Up to five recent events in this window. Gaps end an event. Times show the first and last
+                readings outside the current limits.
+              </p>
+              {result.episodes
+                .slice(-5)
+                .reverse()
+                .map((e, i) => (
+                  <div className="trendEvent" key={i}>
+                    <div>
+                      <b>
+                        {e.direction === "high" ? "High" : "Low"} · {e.peak} {pin.unit}
+                      </b>
+                      <small>
+                        {e.count} {e.count === 1 ? "reading" : "readings"}
+                        {e.latest ? " · includes latest" : ""}
+                      </small>
+                    </div>
+                    <span>
+                      {local(e.start)}
+                      {e.count > 1 ? " – " + local(e.end) : ""}
+                    </span>
+                    <button
+                      className="textButton"
+                      onClick={() =>
+                        setSelected(
+                          readings.findIndex((r) => r.time === e.start && isAlarm(pin, r.value)),
+                        )
+                      }
+                    >
+                      Show on chart
+                    </button>
+                  </div>
+                ))}
+            </section>
+          )}
         </>
       ) : (
         <div className="opsEmpty">

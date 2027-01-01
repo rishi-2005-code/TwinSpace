@@ -124,3 +124,35 @@
     font-size: 13px;
   }
 }
+
+.trendEvents {
+  margin-top: 18px;
+  color: #38364c;
+}
+.trendEvents h4 {
+  margin: 0;
+  font-size: 15px;
+}
+.trendEvents p,
+.trendEvent span,
+.trendEvent small {
+  font-size: 12px;
+  color: #69667b;
+  line-height: 1.5;
+}
+.trendEvent {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  border-top: 1px solid #e7e5ef;
+  padding: 12px 0;
+  font-size: 13px;
+}
+.trendEvent div {
+  margin-right: auto;
+  min-width: 100px;
+}
+.trendEvent small {
+  display: block;
+}
