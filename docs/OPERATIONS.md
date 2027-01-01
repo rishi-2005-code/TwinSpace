@@ -120,3 +120,13 @@ Use **Open portfolio** next to **My twins**. The default scope contains complete
 - **Capture review** covers all completed twins in the chosen workspace, independent of work filters. Select a site for its scan-quality review. The exported CSV includes the site revision, number of source and aligned photos, reference error in metres and scale. Review distances against independent field measurements.
 
 For a server project, **Team & activity** shows the latest 500 retained events. Search by actor or summary and filter by category or inclusive local dates. **Export activity** writes only matching records with UTC timestamps. The log is a bounded operational history. Use separate controlled records for statutory audits.
+
+## Repeat a visual walkthrough
+
+Choose **Layers → Saved views** or press **V**. To try the built-in route, open a fresh Northline Works sample and choose **Visitor entrance**. Use the previous and next buttons or the bracket keys. Select the current stop name to return to the saved angle after panning. Escape ends the walkthrough. Return to Saved views to choose another route position.
+
+Set up to 24 stops per project. Frame a point of interest, set a section cut and choose visible layers. Open Saved views, enter a unique name and save. Use a view’s menu to reorder it, rename it, replace its camera and display settings, or delete it. These operations leave measurements, assets and inspection history intact. Viewers can follow a route. Editors and owners can change it.
+
+- A copied link contains project and view identifiers. On the self-hosted server, grant project access separately. The public studio and samples keep records in the current browser profile. For another browser, transfer the project backup and create a fresh bookmark in the restored copy.
+- **Reports → Inspection route** exports the stop sequence, layer and section settings and Y-up camera coordinates. The printable report lists the stops. Portable files and project metadata retain the complete camera state.
+- Narrow displays expand the field of view to fit the saved framing. Walkthroughs show recorded model geometry. Confirm locations and hazards on site before planning access.
