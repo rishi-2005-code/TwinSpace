@@ -39,3 +39,31 @@ export function portfolio(twins: Twin[], examples: boolean, today = isoDay()) {
   )
   return { ready, equipment, jobs, findings }
 }
+
+export type Selection = { site?: string; person?: string; priority?: string; when?: string }
+export function within(job: Appointment | Job, filter: Selection) {
+  const { order, twin } = job
+  return (
+    (!filter.site || filter.site === twin.id) &&
+    (filter.person === undefined || filter.person === order.assignee.trim()) &&
+    (!filter.priority || filter.priority === order.priority) &&
+    (!filter.when || ("bucket" in job && job.bucket === filter.when))
+  )
+}
+
+export function assignments(jobs: Job[]) {
+  const byName = new Map<
+    string,
+    { late: number; today: number; week: number; later: number; total: number }
+  >()
+  for (const job of jobs) {
+    const label = job.order.assignee.trim()
+    const numbers = byName.get(label) ?? { late: 0, today: 0, week: 0, later: 0, total: 0 }
+    numbers[job.bucket]++
+    numbers.total++
+    byName.set(label, numbers)
+  }
+  return Array.from(byName, ([name, counts]) => ({ name, ...counts })).sort(
+    (a, b) => b.late - a.late || b.total - a.total || a.name.localeCompare(b.name),
+  )
+}

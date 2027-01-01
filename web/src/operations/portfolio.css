@@ -68,3 +68,21 @@
     gap: 5px;
   }
 }
+
+.portfolio .opsBar select {
+  max-width: min(100%, 240px);
+  text-overflow: ellipsis;
+}
+.portfolio .assignmentFilters {
+  margin: 0 0 16px;
+}
+@media (max-width: 630px) {
+  .portfolio .opsBar select {
+    flex: 1 1 40%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .portfolio .opsSearch {
+    flex: 1 1 100%;
+  }
+}

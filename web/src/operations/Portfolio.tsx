@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react"
 import { Boxes, ClipboardList, Clock3, ChevronRight, AlertTriangle, Search } from "lucide-react"
 import { Modal } from "../ui"
-import type { Twin } from "../types"
+import { priorities, type Twin } from "../types"
 import { dayLabel, isoDay } from "./records"
-import { portfolio, buckets, type Target } from "./portfolio"
+import { portfolio, assignments, within, buckets, type Selection, type Target } from "./portfolio"
 import "./portfolio.css"
 
 type View = "work" | "equipment" | "late" | "findings"
@@ -23,6 +23,12 @@ export function Portfolio({ twins, open, close }: Props) {
     () => portfolio(twins, samples, today),
     [twins, samples, today],
   )
+  const [filter, setFilter] = useState<Selection>({})
+  const refine = (change: Selection) => {
+    setFilter({ ...filter, ...change })
+    setLimit(40)
+  }
+  const team = assignments(jobs.filter((j) => within(j, { site: filter.site })))
   const late = jobs.filter((j) => j.bucket === "late")
   const stats = [
     ["work", ClipboardList, "Open work", jobs.length],
@@ -32,11 +38,14 @@ export function Portfolio({ twins, open, close }: Props) {
   ] as const
   const matches = (...parts: string[]) =>
     parts.join(" ").toLowerCase().includes(query.trim().toLowerCase())
-  const assets = equipment.filter(({ twin, pin }) =>
-    matches(twin.name, pin.label, pin.asset.tag, pin.asset.zone, pin.asset.owner, pin.asset.system),
+  const assets = equipment.filter(
+    ({ twin, pin }) =>
+      (!filter.site || twin.id === filter.site) &&
+      matches(twin.name, pin.label, pin.asset.tag, pin.asset.zone, pin.asset.owner, pin.asset.system),
   )
-  const queue = (view === "findings" ? findings : view === "late" ? late : jobs).filter(
-    ({ twin, pin, order }) =>
+  const queue = (view === "findings" ? findings : view === "late" ? late : jobs)
+    .filter((j) => within(j, filter))
+    .filter(({ twin, pin, order }) =>
       matches(
         twin.name,
         pin.label,
@@ -46,7 +55,7 @@ export function Portfolio({ twins, open, close }: Props) {
         order.assignee,
         order.resolution,
       ),
-  )
+    )
   const count = view === "equipment" ? assets.length : queue.length
   return (
     <Modal
@@ -68,6 +77,7 @@ export function Portfolio({ twins, open, close }: Props) {
             aria-pressed={view === key}
             className={n && (key === "late" || key === "findings") ? "attention" : ""}
             onClick={() => {
+              setFilter({ site: filter.site })
               setView(key)
               setLimit(40)
             }}
@@ -92,11 +102,29 @@ export function Portfolio({ twins, open, close }: Props) {
             }}
           />
         </label>
+        {ready.length > 1 && (
+          <select
+            aria-label="Filter by site"
+            value={filter.site ?? ""}
+            onChange={(e) => {
+              setFilter({ site: e.target.value })
+              setLimit(40)
+            }}
+          >
+            <option value="">All sites</option>
+            {ready.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        )}
         {hasSites && (
           <select
             aria-label="Portfolio scope"
             value={samples ? "demo" : "sites"}
             onChange={(e) => {
+              setFilter({})
               setSamples(e.target.value === "demo")
               setQuery("")
               setLimit(40)
@@ -107,6 +135,60 @@ export function Portfolio({ twins, open, close }: Props) {
           </select>
         )}
       </div>
+      {(view === "work" || view === "late") && (
+        <div className="opsBar assignmentFilters">
+          <select
+            aria-label="Filter by assignee"
+            value={filter.person === undefined ? "*" : "=" + filter.person}
+            onChange={(e) =>
+              refine({ person: e.target.value === "*" ? undefined : e.target.value.slice(1) })
+            }
+          >
+            <option value="*">All assignees</option>
+            {team.map((t) => (
+              <option key={t.name} value={"=" + t.name}>
+                {t.name || "No assignee"} ({t.total})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by priority"
+            value={filter.priority ?? ""}
+            onChange={(e) => refine({ priority: e.target.value })}
+          >
+            <option value="">All priorities</option>
+            {priorities.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+          {view === "work" && (
+            <select
+              aria-label="Filter by due date"
+              value={filter.when ?? ""}
+              onChange={(e) => refine({ when: e.target.value })}
+            >
+              <option value="">Any due date</option>
+              {Object.entries(buckets).map(([key, name]) => (
+                <option key={key} value={key}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            className="textButton"
+            onClick={() => {
+              setFilter({})
+              setQuery("")
+              setLimit(40)
+            }}
+          >
+            Clear filters
+          </button>
+        </div>
+      )}
       {view === "findings" && (
         <p className="helper">Closed orders marked for follow-up without a linked corrective order.</p>
       )}

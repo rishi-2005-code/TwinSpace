@@ -525,3 +525,27 @@ test("portfolio isolates sample records, orders month boundaries and surfaces un
   orders[1].followUpOf = "f"
   assert.equal(portfolio([site], false).findings.length, 0)
 })
+test("assignment filters distinguish unassigned work, count workloads by due date and scope by site", async () => {
+  const { within, assignments } = await import("../src/operations/portfolio.ts")
+  const testJob = (site, assignee, bucket) => ({
+    twin: { id: site },
+    order: { assignee, priority: "critical" },
+    bucket,
+  })
+  const jobs = [
+    testJob("1", "", "week"),
+    testJob("1", "Sam", "late"),
+    testJob("2", "Sam ", "today"),
+    testJob("1", "Unassigned", "later"),
+  ]
+  assert.equal(jobs.filter((j) => within(j, { person: "" })).length, 1)
+  assert.equal(
+    jobs.filter((j) => within(j, { site: "1", person: "Sam", priority: "critical", when: "late" }))
+      .length,
+    1,
+  )
+  assert.equal(jobs.filter((j) => within(j, { when: "today", site: "1" })).length, 0)
+  const stats = assignments(jobs)
+  assert.deepEqual(stats[0], { name: "Sam", late: 1, today: 1, week: 0, later: 0, total: 2 })
+  assert.equal(stats.length, 3)
+})
