@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react"
 import {
   ClipboardList,
+  PanelsTopLeft,
   HardDrive,
   BookOpen,
   Box,
@@ -30,6 +31,7 @@ import {
 import { onDevice } from "./browser/urls"
 import { api, ApiError } from "./api"
 import { isLate, ordersOf } from "./operations/records"
+import { Portfolio } from "./operations/Portfolio"
 import { examples } from "./samples"
 import { niceError, picture, working, type Twin, type Workspace, type Change } from "./types"
 import {
@@ -49,6 +51,7 @@ import type { ViewerHandle } from "./viewer/Viewer"
 
 const Viewer = lazy(() => import("./viewer/Viewer"))
 type Dialog =
+  | "portfolio"
   | "guide"
   | "export"
   | "account"
@@ -477,6 +480,16 @@ export default function App() {
           {message}
         </div>
       )}
+      {dialog === "portfolio" && (
+        <Portfolio
+          twins={all}
+          close={close}
+          open={(twin, target) => {
+            close()
+            select(twin, target)
+          }}
+        />
+      )}
       {dialog === "guide" && (
         <Guide close={close} practice={() => start([], undefined, true)} upload={() => start()} />
       )}
@@ -626,6 +639,9 @@ function ProjectList({
           <>
             <h2>My twins</h2>
             <span className="counter">{twins.length}</span>
+            <Icon label="Open portfolio" onClick={() => dialog("portfolio")}>
+              <PanelsTopLeft />
+            </Icon>
             <Icon label="Search twins" onClick={() => setSearch(true)}>
               <Search />
             </Icon>

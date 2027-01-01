@@ -1,0 +1,70 @@
+.projectBar .iconButton + .iconButton {
+  margin-left: 0;
+}
+.portfolio .opsBar {
+  margin: 18px 0 12px;
+}
+.portfolioRows {
+  margin: 10px 0 14px;
+}
+.portfolioRows button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) 145px 82px 18px;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 12px;
+  border-bottom: 1px solid #ebeaf1;
+  font-size: 13px;
+  text-align: left;
+  line-height: 1.45;
+}
+.portfolioRows button:hover {
+  background: #f8f7fd;
+  border-radius: 10px;
+}
+.portfolioRows span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.portfolioRows b,
+.portfolioRows small {
+  display: block;
+}
+.portfolioRows b {
+  font-size: 14px;
+  font-weight: 610;
+}
+.portfolioRows small {
+  color: #6d7084;
+  margin-top: 3px;
+  font-size: 12px;
+}
+.portfolioRows .pastDue small {
+  color: #a54418;
+}
+.portfolioRows svg {
+  width: 16px;
+  color: #747486;
+}
+.portfolioRows em {
+  font-style: normal;
+  justify-self: start;
+}
+@media (max-width: 630px) {
+  .portfolioRows button {
+    grid-template-columns: minmax(0, 1fr) 114px;
+    gap: 6px;
+    padding: 12px 4px;
+  }
+  .portfolioRows button span:nth-child(2) {
+    text-align: right;
+  }
+  .portfolioRows button svg {
+    justify-self: end;
+  }
+  .portfolio .opsStats button {
+    font-size: 12px;
+    gap: 5px;
+  }
+}
