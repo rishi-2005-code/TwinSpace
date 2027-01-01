@@ -946,3 +946,389 @@ button.tourBar:hover {
   font-size: 11px;
   margin: 10px 0 0;
 }
+
+.walkTour {
+  font-size: 14px;
+}
+.tourActions > button,
+.tourNote,
+.tourDestination strong,
+.tourKeys,
+.tourToggle small {
+  font-size: 14px;
+}
+.tourLocation small,
+.tourDestination small,
+.tourHints,
+.tourTouchHint,
+.tourMini span,
+.tourScanCard small {
+  font-size: 12px;
+}
+.tourHints {
+  background: #16192566;
+  padding: 5px 13px;
+  border-radius: 9px;
+  backdrop-filter: blur(7px);
+}
+.tourNote,
+.tourHow p {
+  font-size: 1.05rem;
+}
+.tourKeys kbd {
+  font-size: 12px;
+}
+.tourPanel > header h2 {
+  font-family: Manrope, Inter, sans-serif;
+  font-size: 20px;
+}
+.tourPhotoTools {
+  white-space: nowrap;
+}
+.tourPhotoTools button {
+  padding: 0 10px;
+}
+@media (pointer: coarse) {
+  .tourHints {
+    display: none;
+  }
+  .tourTouchHint {
+    display: block;
+  }
+  .tourRow .iconButton {
+    min-width: 38px;
+    min-height: 40px;
+  }
+}
+@media (max-width: 960px) {
+  .tourMini {
+    width: 129px;
+    padding: 6px 8px 0;
+  }
+  .tourMini kbd {
+    display: none;
+  }
+  .tourStick {
+    --size: 111px;
+  }
+  .tourWelcome,
+  .tourScanCard {
+    width: 227px;
+    padding: 14px;
+  }
+  .tourWelcome strong {
+    font-size: 13px;
+  }
+  .tourWelcome > .iconButton {
+    width: 27px;
+    min-width: 28px;
+    height: 28px;
+    min-height: 28px;
+    right: 1px;
+    top: 5px;
+  }
+  .tourActions {
+    gap: 1px;
+  }
+}
+@media (max-width: 820px) {
+  .tourActions > button {
+    font-size: 13px;
+    padding: 0 9px;
+  }
+  .tourDock .iconButton {
+    min-width: 34px;
+  }
+  .tourExit {
+    padding: 0 12px;
+  }
+  .tourHead {
+    gap: 6px;
+  }
+  .tourRealms > button {
+    padding: 0 11px;
+  }
+  .tourHints {
+    gap: 9px;
+    font-size: 11px;
+  }
+  .tourGlyph {
+    display: none;
+  }
+  .tourLocation {
+    padding: 9px 12px;
+  }
+  .tourRealms > button {
+    font-size: 13px;
+  }
+  .tourStick {
+    --size: 101px;
+  }
+}
+@media (max-width: 710px) {
+  .walkTour {
+    --pad: 13px;
+  }
+  .tourHead {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+  }
+  .tourActions > button > span,
+  .tourExit span,
+  .tourHints,
+  .tourMini {
+    display: none;
+  }
+  .tourExit {
+    width: 43px;
+    height: 43px;
+    padding: 0;
+    border-radius: 13px;
+  }
+  .tourRealms {
+    padding: 4px;
+    border-radius: 13px;
+  }
+  .tourRealms > button {
+    padding: 0 10px;
+    min-height: 34px;
+    height: 34px;
+    border-radius: 9px;
+  }
+  .tourRealms > button svg {
+    width: 16px;
+  }
+  .tourLocation {
+    border-radius: 13px;
+  }
+  .tourLocation strong {
+    font-size: 13px;
+  }
+  .tourLocation small {
+    font-size: 11px;
+  }
+  .tourActions > button {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+  }
+  .tourTouchHint {
+    display: block;
+    font-size: 12px;
+    background: #18182768;
+    backdrop-filter: blur(6px);
+    padding: 4px 10px;
+    border-radius: 9px;
+  }
+  .tourActions {
+    padding: 4px;
+  }
+  .tourStick {
+    --size: 99px;
+  }
+  .tourRoomActions button {
+    font-size: 12px;
+  }
+  .tourWelcome,
+  .tourScanCard {
+    top: calc(var(--top) + 62px);
+    width: 215px;
+  }
+}
+@media (max-width: 555px) {
+  .tourHead {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .tourRealms {
+    position: absolute;
+    top: 61px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .tourRealms > button {
+    font-size: 13px;
+  }
+  .tourLocation {
+    max-width: calc(100vw - 88px);
+    padding: 7px 12px 7px 8px;
+    gap: 8px;
+  }
+  .tourGlyph {
+    display: grid;
+    width: 32px;
+    height: 32px;
+  }
+  .tourGlyph svg {
+    width: 17px;
+  }
+  .tourLocation strong {
+    max-width: calc(100vw - 151px);
+  }
+  .tourStick {
+    --size: 108px;
+    bottom: calc(var(--bottom) + 85px);
+    left: calc(var(--pad) + 3px);
+  }
+  .tourLift {
+    bottom: calc(var(--bottom) + 85px);
+  }
+  .tourActions > button,
+  .tourActions .iconButton {
+    width: 42px;
+    min-height: 42px;
+  }
+  .tourDock {
+    gap: 7px;
+  }
+  .tourRoomActions {
+    position: absolute;
+    bottom: 100%;
+    margin-bottom: 9px;
+    left: 50px;
+    flex-direction: column;
+    gap: 0;
+  }
+  .tourRoomActions button {
+    padding: 0 8px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .tourRoomActions button svg {
+    width: 15px;
+    height: 15px;
+  }
+  .tourWelcome,
+  .tourScanCard {
+    top: calc(var(--top) + 118px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(318px, calc(100% - 28px));
+    padding: 13px 17px;
+  }
+  .tourScanCard {
+    display: grid;
+    grid-template-columns: auto auto;
+    column-gap: 9px;
+    row-gap: 4px;
+  }
+  .tourScanCard button {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin: 0;
+    padding: 0 9px;
+  }
+  .tourScanCard strong {
+    font-size: 12px;
+  }
+  .tourScanCard small {
+    font-size: 11px;
+  }
+  .tourMoving {
+    top: calc(var(--top) + 120px);
+  }
+  .tourToast {
+    bottom: calc(var(--bottom) + 202px);
+    font-size: 12px;
+  }
+  .tourPhotoHeader span {
+    display: none;
+  }
+  .tourPhotoHeader strong {
+    max-width: calc(100vw - 226px);
+  }
+  .tourPhotoTools {
+    gap: 1px;
+  }
+  .tourPhotoTools span {
+    font-size: 12px;
+    margin: 0 3px;
+  }
+  .tourPhotoTools button {
+    padding: 0 8px;
+  }
+}
+@media (max-width: 406px) {
+  .tourRoomActions {
+    left: auto;
+    right: 0;
+  }
+  .tourRoomActions button {
+    font-size: 12px;
+    padding: 0 9px;
+  }
+  .tourStick {
+    --size: 95px;
+  }
+  .tourContent {
+    padding: 17px;
+    gap: 14px;
+  }
+}
+@media (max-height: 600px) {
+  .tourHints,
+  .tourTouchHint,
+  .tourMini,
+  .tourScanCard small {
+    display: none;
+  }
+  .tourScanCard {
+    width: max-content;
+    padding: 7px 10px;
+  }
+  .tourScanCard strong {
+    display: none;
+  }
+  .tourScanCard button {
+    margin: 0;
+  }
+  .tourStick {
+    --size: 90px;
+  }
+  .tourToast {
+    bottom: calc(var(--bottom) + 91px);
+  }
+}
+@media (max-height: 480px) and (min-width: 556px) {
+  .walkTour {
+    --pad: 9px;
+  }
+  .tourActions > button > span,
+  .tourExit span,
+  .tourGlyph {
+    display: none;
+  }
+  .tourLocation {
+    padding: 7px 11px;
+  }
+  .tourHead {
+    grid-template-columns: 1fr auto 1fr;
+  }
+  .tourWelcome {
+    top: calc(var(--top) + 53px);
+    width: 205px;
+    gap: 4px;
+    padding: 11px 13px;
+  }
+  .tourWelcome p {
+    font-size: 11px;
+    line-height: 1.37;
+  }
+  .tourWelcome > button:last-child {
+    min-height: 26px;
+  }
+  .tourActions {
+    padding: 3px;
+  }
+  .tourRoomActions {
+    position: absolute;
+    right: calc(-1 * (50vw - 50%) + 4px);
+    bottom: 54px;
+  }
+  .tourRoomActions button {
+    padding: 0 9px;
+    font-size: 12px;
+  }
+  .tourDock {
+    gap: 5px;
+  }
+}
