@@ -497,6 +497,7 @@ export function Guide({
               ["Zoom", "Scroll, pinch or + / –"],
               ["Recenter", "Double-click a surface"],
               ["Fit model", "F"],
+              ["Saved views", "V"],
               ["Measure", "M, then pick two points"],
               ["Area", "A, pick corners, then Enter"],
               ["Undo a corner", "Backspace"],

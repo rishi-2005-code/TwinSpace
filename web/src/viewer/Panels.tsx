@@ -2,6 +2,7 @@ import { useState } from "react"
 import {
   ArrowLeftRight,
   Camera,
+  Bookmark,
   ChevronLeft,
   ChevronRight,
   CircleHelp,
@@ -36,6 +37,7 @@ import { readingAlarm } from "./Marks"
 
 export type Panel = "layers" | "section" | "details" | "photos" | "marks"
 interface Props {
+  openViews: () => void
   panel: Panel
   setPanel: (v: Panel | null) => void
   twin: Twin
@@ -100,6 +102,10 @@ export function PanelContent(props: Props) {
             </button>
           ))}
           <hr />
+          <button className="panelOption" onClick={props.openViews}>
+            <Bookmark /> Saved views <span>{studio.views?.length ?? 0}</span>
+            <ChevronRight />
+          </button>
           <button className="panelOption" onClick={() => setPanel("marks")}>
             <MapPin />
             Annotations <span>{studio.marks.length}</span>

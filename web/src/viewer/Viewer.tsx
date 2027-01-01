@@ -42,6 +42,7 @@ import {
   uuid,
   type Layers as LayerState,
   type Mark,
+  type SavedView,
   type Mode,
   type Section,
   type Sensors,
@@ -59,6 +60,7 @@ import { newAsset, isLate, isStale } from "../operations/records"
 import type { Target } from "../operations/portfolio"
 import { temporaryPins, undoPosition, placeNext, type RegisterPlan } from "../operations/register"
 import { Operations } from "../operations/Operations"
+import { SavedViews } from "./SavedViews"
 import { World } from "./World"
 
 export interface ViewerHandle {
@@ -184,7 +186,7 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
     cameras: false,
   })
   const [section, setSection] = useState<Section | null>(null)
-  const [panel, setPanel] = useState<Panel | null>(null)
+  const [panel, setPanel] = useState<Panel | "views" | null>(null)
   const [ready, setReady] = useState(false)
   const [loading, setLoading] = useState(false)
   const [fallback, setFallback] = useState(false)
@@ -274,13 +276,24 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
     setStart(null)
     if (next !== "orbit" && next !== "pan" && !layers.pins) setLayers({ ...layers, pins: true })
   }
-  function togglePanel(next: Panel) {
+  function togglePanel(next: Panel | "views") {
     if (placing) return reviewPositions()
     setOutline([])
     setPlacingAsset(false)
     setPanel((old) => (old === next ? null : next))
     setTool("orbit")
     setStart(null)
+  }
+  function restoreView(v: SavedView) {
+    if (!ready || !world.current) {
+      notify("Wait for the model to load.")
+      return
+    }
+    activate("orbit")
+    world.current.restore(v.camera)
+    setMode(v.mode)
+    setLayers(v.layers)
+    setSection(v.section)
   }
   function finishArea() {
     const check = polygon(outline)
@@ -435,6 +448,9 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
           else if (tool !== "orbit") activate("orbit")
           else if (section) setSection(null)
           else setExpanded(false)
+          break
+        case "v":
+          togglePanel("views")
           break
         case "p":
           activate("pin")
@@ -678,8 +694,22 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
           </Icon>
         </div>
       </div>
-      {panel && (
+      {panel === "views" && (
+        <SavedViews
+          twin={twin}
+          save={onSave}
+          capture={() => {
+            if (!ready || !world.current) throw new Error("Wait for the model to load.")
+            return { camera: world.current.orbit(), mode, layers, section }
+          }}
+          go={restoreView}
+          close={() => setPanel(null)}
+          back={() => setPanel("layers")}
+        />
+      )}
+      {panel && panel !== "views" && (
         <PanelContent
+          openViews={() => togglePanel("views")}
           panel={panel}
           setPanel={setPanel}
           twin={twin}
