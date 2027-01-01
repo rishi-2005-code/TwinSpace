@@ -208,3 +208,42 @@ test("interior photo processing respects the byte limit and retains the panorama
   assert.throws(() => encodeRoomPhoto(image, 16384, 16384, canvas))
   await assert.rejects(() => prepareRoomPhoto({ type: "image/svg+xml", size: 500 }))
 })
+
+test("walkthrough builds only nearby interiors and opens the correct pocket doors", async () => {
+  const { interiors } = await import("../src/walk/interiors.ts")
+  const { Parts } = await import("../src/walk/pieces.ts")
+  const { Group, Mesh } = await import("three")
+  const { createCanvas } = await import("@napi-rs/canvas")
+  const parts = new Parts(),
+    root = new Group()
+  parts.canvas = createCanvas
+  const plan = floorPlan(suggestedRooms({ category: "Industrial" }))
+  const level = interiors(parts, root, plan, { name: "Northline Works" }, () => {})
+  level.update(start)
+  const before = root.children.length
+  const sides = root.children[1].children.filter((c) => c instanceof Group)
+  const separation = () => Math.abs(sides[0].position.x - sides[1].position.x)
+  assert(separation() < 1)
+  level.update(plan.suites[0].door)
+  assert(separation() > 2.45)
+  assert(root.children.length > before)
+  assert(root.children.length < before + plan.suites.length)
+  for (const s of plan.suites) {
+    level.update(arrival(s))
+    assert(!level.obstacles.some((b) => inside(b, arrival(s), 0.27)))
+  }
+  assert.equal(root.children.length, before + plan.suites.length)
+  level.update(start)
+  let total = 0,
+    visible = 0
+  root.traverse((obj) => {
+    if (obj instanceof Mesh) total++
+  })
+  root.traverseVisible((obj) => {
+    if (obj instanceof Mesh) visible++
+  })
+  assert(visible < total * 0.6)
+  assert(separation() < 1)
+  level.dispose()
+  parts.dispose()
+})
