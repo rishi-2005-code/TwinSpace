@@ -55,6 +55,7 @@ export type Order = {
   result: "passed" | "repaired" | "attention" | null
   resolution: string
   interval: number
+  followUpOf?: string | null
   checks?: InspectionItem[]
 }
 export type Asset = {

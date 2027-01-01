@@ -424,3 +424,41 @@ test("printable checklists and CSV escape findings and preserve their order refe
   assert(csv(log).includes("'=bad()"))
   assert(report(site, {}).includes("=bad()&lt;img&gt;"))
 })
+
+test("each defect has one direct corrective action, retained through transfer and distinct from recurrence", async () => {
+  const { correctiveDraft } = await import("../src/operations/records.ts")
+  const parent = {
+    ...newOrder(pump),
+    title: "Identify issue",
+    status: "closed",
+    result: "attention",
+    finished: Date.now() + 50,
+    resolution: "Missing tag",
+  }
+  const first = orderChange(model.studio, pump.id, parent)
+  const draft = correctiveDraft(first.marks[0], parent)
+  const linked = orderChange(first, pump.id, draft)
+  assert.throws(() => orderChange(linked, pump.id, correctiveDraft(first.marks[0], parent)), /unique/)
+  assert.throws(() => orderChange(linked, pump.id, { ...draft, followUpOf: null }), /relinked/)
+  assert.equal(
+    projectData({ ...model, studio: linked }).studio.marks[0].asset.orders[1].followUpOf,
+    parent.id,
+  )
+  const repeat = orderChange(linked, pump.id, {
+    ...draft,
+    status: "closed",
+    result: "repaired",
+    finished: draft.created + 1000,
+    resolution: "Replaced",
+    interval: 30,
+  })
+  assert.equal(repeat.marks[0].asset.orders[2].followUpOf, null)
+  assert.equal(
+    tables({ ...model, studio: linked }, {})
+      .work.rows.find((r) => r.includes(draft.id))
+      .at(-1),
+    parent.id,
+  )
+  linked.marks[0].asset.orders.reverse()
+  assert.throws(() => projectData({ ...model, studio: linked }), /earlier/)
+})

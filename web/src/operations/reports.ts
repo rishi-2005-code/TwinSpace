@@ -52,6 +52,7 @@ export function tables(twin: Twin, sensors: Sensors) {
       "Created UTC",
       "Closed UTC",
       "Record ID",
+      "Follow-up of",
     ],
     rows: orders.map(({ pin, order: o }) => [
       pin.asset.tag,
@@ -66,6 +67,7 @@ export function tables(twin: Twin, sensors: Sensors) {
       stamp(o.created),
       stamp(o.finished),
       o.id,
+      o.followUpOf,
     ]),
   }
   const inspections: Table = {
@@ -221,7 +223,7 @@ export function report(twin: Twin, sensors: Sensors, issued = new Date()) {
  <section>${stats.map(([n, label]) => "<div><b>" + n + "</b>" + label + "</div>").join("")}</section>
  <aside>${info.map(([value, label]) => "<span><small>" + label + "</small>" + html(value) + "</span>").join("")}</aside>
  <ul>${checks.map((t) => "<li>" + html(t) + "</li>").join("")}</ul>
- ${tableHTML(assets, [7])}${tableHTML(work, [9, 11])}${tableHTML(inspections, [6, 7])}${tableHTML(readings)}${tableHTML(measurements)}${tableHTML(notes)}
+ ${tableHTML(assets, [7])}${tableHTML(work, [9, 11, 12])}${tableHTML(inspections, [6, 7])}${tableHTML(readings)}${tableHTML(measurements)}${tableHTML(notes)}
  <footer>Photographic geometry is an estimate. Check critical dimensions and equipment condition on site. Camera gaps describe viewpoints around the center. Sensor readings and work records cover this project only. Revision ${html(twin.revision)}.</footer></body></html>`
 }
 export function downloadReport(twin: Twin, sensors: Sensors) {

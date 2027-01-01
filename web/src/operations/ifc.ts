@@ -317,6 +317,7 @@ export async function ifc(twin: Twin, bytes: ArrayBuffer, issued = new Date()) {
             inspection[field + "Note"] = item.note
           }
           await properties(task, wk, {
+            FollowUpOf: work.followUpOf,
             Assignee: work.assignee,
             Priority: work.priority,
             DueDate: work.due,

@@ -12,7 +12,7 @@ import {
   type Sensors,
   type Result,
 } from "../types"
-import { addDays, validTag, validateInspection } from "../operations/records"
+import { addDays, validTag, validateInspection, validateLinks } from "../operations/records"
 import { polygon } from "../operations/geometry"
 
 // A backup may come from outside this browser. Copy only well-formed fields.
@@ -72,6 +72,7 @@ function order(raw: unknown): Order {
       : result === null && !resolution && finished === null,
   )
   const record: Order = {
+    followUpOf: o.followUpOf == null ? null : id(o.followUpOf),
     checks:
       o.checks === undefined
         ? undefined
@@ -103,13 +104,15 @@ function equipment(raw: unknown): Asset {
   const a = dict(raw),
     tag = str(a.tag, 40, true)
   check(validTag.test(tag))
+  const orders = list(a.orders, 250).map(order)
+  validateLinks(orders)
   return {
     tag,
     system: choice(a.system, systems),
     zone: str(a.zone),
     owner: str(a.owner),
     criticality: choice(a.criticality, priorities),
-    orders: list(a.orders, 250).map(order),
+    orders,
   }
 }
 function mark(raw: unknown): Mark {

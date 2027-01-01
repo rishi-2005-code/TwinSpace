@@ -126,6 +126,24 @@ export function validateInspection(order: Order) {
       throw new Error("Select Follow-up needed for failed items.")
   }
 }
+export function validateLinks(orders: Order[]) {
+  const eligible = new Set<string>()
+  for (const o of orders) {
+    if (o.followUpOf && !eligible.delete(o.followUpOf))
+      throw new Error("This order needs a unique earlier finding on the same asset.")
+    if (o.result === "attention") eligible.add(o.id)
+  }
+}
+export function correctiveDraft(pin: AssetPin, parent: Order): Order {
+  const title = parent.title.replace(/^Follow-up · /, "")
+  return {
+    ...newOrder(pin),
+    title: ("Follow-up · " + title).slice(0, 80),
+    priority: parent.priority,
+    assignee: parent.assignee || pin.asset.owner,
+    followUpOf: parent.id,
+  }
+}
 export function orderChange(studio: Studio, pinId: string, order: Order): Studio {
   const pin = assetsOf(studio).find((p) => p.id === pinId)
   if (!pin) throw new Error("Choose an asset on this twin.")
@@ -140,6 +158,8 @@ export function orderChange(studio: Studio, pinId: string, order: Order): Studio
     throw new Error("Choose a valid due date.")
   if (!Number.isInteger(order.interval) || order.interval < 0 || order.interval > 3650)
     throw new Error("Use an interval of 0 to 3,650 days.")
+  if (old && (old.followUpOf ?? null) !== (order.followUpOf ?? null))
+    throw new Error("Corrective work cannot be relinked.")
   validateInspection(order)
   const next = {
     ...order,
@@ -164,6 +184,7 @@ export function orderChange(studio: Studio, pinId: string, order: Order): Studio
         ...next,
         status: "open",
         created: next.finished,
+        followUpOf: null,
         checks: next.checks?.map((c) => ({ ...c, id: uuid(), state: "pending" as const, note: "" })),
         id: uuid(),
         due,
@@ -173,6 +194,7 @@ export function orderChange(studio: Studio, pinId: string, order: Order): Studio
       })
     }
   }
+  validateLinks(orders)
   if (orders.length > 250 || ordersOf(studio).length + orders.length - pin.asset.orders.length > 500)
     throw new Error("This register is full. Export the service records before starting a new twin.")
   return {
