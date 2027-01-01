@@ -89,3 +89,15 @@ Both parties need accounts on the same installation. From a completed project, o
 The API checks membership on each request. Revoking membership prevents future requests. It cannot retrieve previously downloaded files or erase copies already displayed. Concurrent edits use project revisions. If someone else saves first, reopen the project to review their changes before reapplying yours.
 
 The activity list retains the latest 500 recorded project events. Device data is retained separately. The list is a working history and can be removed with the project. For a regulated installation, maintain appropriate external audit, retention and safety systems.
+
+## Review a portfolio
+
+Use **Open portfolio** next to **My twins**. The default scope contains completed projects in the current workspace. If there are no completed projects, the portfolio opens the separate sample workspace. Records from an active build stay out until reconstruction finishes.
+
+- **Open work** is sorted by due date, then priority. Filter by site, assignee, priority and local date. **Today** includes the current day. **Next 7 days** starts tomorrow. Select a count in **Workload by assignee** to review that group across the selected sites. This counts orders. It does not estimate labor hours.
+- **Overdue** includes open orders due before today. **Unassigned fixes** lists completed orders needing follow-up without a corrective order. Select one to review its resolution and create the next order.
+- **Assets** searches tags, names, zones, systems and responsible people across sites. Select a record to open the register on that twin. The server enforces the same project role on edits from this view.
+- **Export CSV** and **Calendar · ICS** include all records matching the current portfolio filters. The per-project reports include all records on that twin. Keep these files private when they contain facility details.
+- **Capture review** covers all completed twins in the chosen workspace, independent of work filters. Select a site for its scan-quality review. The exported CSV includes the site revision, number of source and aligned photos, reference error in metres and scale. Review distances against independent field measurements.
+
+For a server project, **Team & activity** shows the latest 500 retained events. Search by actor or summary and filter by category or inclusive local dates. **Export activity** writes only matching records with UTC timestamps. The log is a bounded operational history. Use separate controlled records for statutory audits.
