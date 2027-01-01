@@ -443,3 +443,67 @@ test("guided routes reach every room continuously through doorways and around fu
     }
   }
 })
+
+test("the same walk session resumes independent scan and floor plan positions after multiple switches", async () => {
+  const { WalkScene } = await import("../src/walk/scene.ts")
+  const { Parts } = await import("../src/walk/pieces.ts")
+  const { createCanvas } = await import("@napi-rs/canvas")
+  const T = await import("three")
+  const p = new Parts(),
+    src = new T.Group()
+  p.canvas = createCanvas
+  const building = new T.Mesh(new T.BoxGeometry(2, 2, 2), new T.MeshBasicMaterial())
+  src.add(building)
+  const twin = {
+    name: "Walk test",
+    category: "Commercial",
+    studio: { scale: 2, marks: [] },
+    result: {
+      bounds: [
+        [-1, -1, -1],
+        [1, 1, 1],
+      ],
+    },
+  }
+  const plan = floorPlan(suggestedRooms(twin))
+  const session = new WalkScene(
+    twin,
+    plan,
+    () => src,
+    () => {},
+    p,
+  )
+  const setup = {
+    realm: "rooms",
+    camera: "third",
+    uniform: "studio",
+    free: false,
+    steady: false,
+    jog: false,
+  }
+  session.resize(900, 600)
+  const frame = (settings = {}, input = {}) =>
+    session.advance({ ...setup, ...settings }, { ...idle(), ...input }, 1 / 30, false)
+  const initial = frame()
+  assert(!initial.eye && initial.z === start.z)
+  assert(session.route(plan.suites[2].room.id))
+  assert(frame().guided)
+  assert(!frame({}, { forward: 1 }).guided)
+  session.jump({ room: plan.suites[0].room.id })
+  const indoor = frame()
+  assert.equal(indoor.id, plan.suites[0].room.id)
+  const model = frame({ realm: "scan", uniform: "field" })
+  for (let i = 0; i < 40; i++) frame({ realm: "scan" }, { forward: 1 })
+  const outside = frame({ realm: "scan" })
+  assert(outside.z < model.z - 2)
+  assert(Math.abs(frame().x - indoor.x) < 0.01)
+  assert(Math.abs(frame({ realm: "scan" }).z - outside.z) < 0.1)
+  session.jump({ outside: true })
+  assert.equal(frame({ realm: "scan" }).z, model.z)
+  session.jump({ pose: { position: [0, 0, 1.8], direction: [0, 0, -1] } })
+  assert(frame({ realm: "scan", camera: "first", free: true }).eye)
+  assert(Math.abs(session.camera.position.y - 2) < 1e-6)
+  session.dispose()
+  building.geometry.dispose()
+  building.material.dispose()
+})
