@@ -16,7 +16,7 @@ The [static asset packager](web/scripts/engine-assets.mjs) uses the same Small m
 - [ONNX Runtime](https://onnxruntime.ai/), [OpenCV](https://opencv.org/), [NumPy](https://numpy.org/), [SciPy](https://scipy.org/) and [scikit-image](https://scikit-image.org/) provide numerical, image and inference routines. Pillow and pillow-heif decode images.
 - FastAPI, Starlette, Uvicorn, python-multipart and argon2-cffi provide the HTTP server, form handling and password hashing.
 - The browser build includes [colmap-wasm](https://github.com/obraia/colmap-wasm), ONNX Runtime Web, Delaunator, robust-predicates and idb. The published engine notices include COLMAP’s third-party notices. The SIMD matcher is compiled from [the included C source](web/src/browser/match.c). Three.js supplies the marching cubes lookup tables.
-- React, Three.js, Lucide, Inter and Manrope power the studio. Vite and TypeScript build the web application.
+- React, Three.js, Lucide, Inter and Manrope power the studio. [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) accelerates camera and character collisions on the original scan. Vite and TypeScript build the web application.
 - Optional tools include Trimesh, Embreex, pytest, Playwright, Prettier, Ruff, @napi-rs/canvas and fake-indexeddb.
 
 The included architectural scenes, practice frames and screenshots were created for TwinSpace. The [COLMAP South Building dataset](https://colmap.github.io/datasets.html) was used separately for manual validation. It is not redistributed with this project.
