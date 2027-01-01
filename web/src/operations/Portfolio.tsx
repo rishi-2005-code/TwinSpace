@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react"
 import { Boxes, ClipboardList, Clock3, ChevronRight, AlertTriangle, Search } from "lucide-react"
+import { SiteReview } from "./SiteReview"
 import { Modal } from "../ui"
 import { saveCalendar } from "./calendar"
 import { csv } from "./reports"
@@ -355,6 +356,7 @@ export function Portfolio({ twins, open, close }: Props) {
           Show more · {count - limit} left
         </button>
       )}
+      <SiteReview sites={ready} open={(t) => open(t, { view: "quality" })} />
       <p className="helper">
         {samples
           ? "These sample records stay separate from your projects."
