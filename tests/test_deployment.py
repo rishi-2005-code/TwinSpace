@@ -37,3 +37,21 @@ def test_boolean_flags(monkeypatch):
     monkeypatch.setenv("TEST_FLAG", "invalid")
     with pytest.raises(ValueError, match="TEST_FLAG"):
         config.flag("TEST_FLAG", True)
+
+
+def test_restricted_builds_block_new_uploads_and_retries(client, monkeypatch):
+    from test_studio import create
+
+    pid = create(client)
+    base = f"/api/projects/{pid}"
+    assert client.post(base + "/cancel").is_success
+    monkeypatch.setattr(config, "ALLOW_GUEST_BUILDS", False)
+    assert client.get("/api/workspace").json()["policy"]["guestBuilds"] is False
+    assert client.post("/api/projects", content=b"").status_code == 403
+    assert client.post(base + "/retry").status_code == 403
+    assert client.get(base).is_success
+    assert client.post(
+        "/api/account/register", json={"username": "Foreman", "password": "Foreman-test-account"}
+    ).is_success
+    assert client.post(base + "/retry").is_success
+    assert create(client) != pid

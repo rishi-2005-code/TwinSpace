@@ -12,6 +12,7 @@ from pydantic import TypeAdapter, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
+from . import config
 from .accounts import user
 from .collaboration import accessible, activity, describe_changes, protect_records
 from .config import MAX_BATCH, MAX_FILE, MAX_JOBS, MAX_PHOTOS, MAX_PROJECTS
@@ -28,6 +29,10 @@ def owned(db, owner: str, pid: str):
 
 
 def capacity(db, owner: str, creating=True):
+    if not config.ALLOW_GUEST_BUILDS:
+        account = db.execute("SELECT username FROM owners WHERE id=?", (owner,)).fetchone()
+        if not account or not account["username"]:
+            raise HTTPException(403, "Sign in to build or retry a twin on this installation.")
     queued = db.execute(
         "SELECT COUNT(*) FROM projects WHERE status IN ('processing','queued')"
     ).fetchone()[0]

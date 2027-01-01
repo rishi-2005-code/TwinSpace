@@ -75,7 +75,10 @@ def workspace(request: Request, response: Response):
         return {
             "username": row["username"],
             "projects": [public_project(p) for p in rows],
-            "policy": {"registration": config.ALLOW_REGISTRATION},
+            "policy": {
+                "registration": config.ALLOW_REGISTRATION,
+                "guestBuilds": config.ALLOW_GUEST_BUILDS,
+            },
         }
 
 
