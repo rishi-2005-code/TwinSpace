@@ -1,0 +1,126 @@
+.trendHeader,
+.trendNumbers,
+.trendAxis,
+.trendReadout,
+.trendWindows {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.trendHeader,
+.trendAxis {
+  justify-content: space-between;
+}
+.trendHeader {
+  margin: 17px 0 22px;
+}
+.trendHeader .rowActions {
+  flex-wrap: wrap;
+}
+.opsModal .trendHeader h3 {
+  font-size: 21px;
+}
+.sensorHistory p,
+.trendAxis,
+.trendNumbers small {
+  color: #676a7d;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.trendHeader p {
+  margin-top: 4px;
+}
+.trendWindows {
+  border-bottom: 1px solid #e8e6f3;
+  gap: 17px;
+  margin-bottom: 20px;
+}
+.trendWindows button {
+  padding: 8px 0;
+  border-bottom: 2px solid transparent;
+  color: #54556a;
+  font-size: 14px;
+}
+.trendWindows button[aria-pressed="true"] {
+  color: var(--violet);
+  border-color: var(--violet);
+}
+.trendNumbers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.trendNumbers > div {
+  padding: 12px 16px;
+  background: #f7f7fb;
+  border-radius: 12px;
+}
+.trendNumbers b {
+  display: block;
+  font-size: 20px;
+  letter-spacing: -0.5px;
+  margin-top: 5px;
+  font-weight: 625;
+}
+.trendPlot {
+  border: 1px solid var(--border);
+  padding: 18px 20px 12px;
+  border-radius: 12px;
+  margin-top: 15px;
+}
+.trendPlot svg {
+  width: 100%;
+  height: 176px;
+  display: block;
+}
+.trendAxis {
+  margin-top: 9px;
+  font-size: 12px;
+}
+.trendPlot input[type="range"] {
+  padding: 0;
+  height: 18px;
+  margin-top: 10px;
+  accent-color: var(--violet);
+  cursor: ew-resize;
+  width: 100%;
+}
+.trendReadout {
+  margin: 14px 0 6px;
+  color: #505268;
+  line-height: 1.4;
+}
+.trendReadout strong {
+  font-size: 18px;
+  color: var(--ink);
+}
+.trendReadout b {
+  font-size: 13px;
+  color: #ac4111;
+}
+@media (max-width: 620px) {
+  .trendNumbers {
+    grid-template-columns: 1fr 1fr;
+  }
+  .trendHeader .rowActions button {
+    font-size: 13px;
+  }
+  .trendHeader .rowActions button svg {
+    display: none;
+  }
+  .trendWindows {
+    gap: 12px;
+  }
+  .trendPlot {
+    padding: 12px;
+  }
+  .trendPlot svg {
+    height: 140px;
+  }
+  .trendAxis {
+    font-size: 11px;
+  }
+  .trendWindows button {
+    font-size: 13px;
+  }
+}

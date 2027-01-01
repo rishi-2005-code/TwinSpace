@@ -41,6 +41,7 @@ import { downloadCAD, downloadCSV, downloadReport, type TableId, tables } from "
 import { ScaleCheck } from "./ScaleCheck"
 import { CapturePanel } from "./CapturePanel"
 import { OrderEditor } from "./OrderEditor"
+import { SensorTrend } from "./SensorTrend"
 import { TeamPanel } from "./TeamPanel"
 
 interface Props {
@@ -129,6 +130,7 @@ export function Operations(props: Props) {
   const [view, setView] = useState<View>("assets")
   const [query, setQuery] = useState("")
   const [filter, setFilter] = useState("")
+  const [trend, setTrend] = useState<Pin | null>(null)
   const [draft, setDraft] = useState<{ pin: AssetPin; order?: Order } | null>(null)
   const [busy, setBusy] = useState(false)
   const readOnly = twin.role === "viewer"
@@ -248,7 +250,16 @@ export function Operations(props: Props) {
       close={close}
       locked={busy}
     >
-      {draft ? (
+      {trend ? (
+        <SensorTrend
+          twin={twin}
+          pin={trend}
+          recent={sensors[trend.id]?.history ?? []}
+          back={() => setTrend(null)}
+          inspect={() => edit(trend)}
+          locate={() => focus(trend)}
+        />
+      ) : draft ? (
         <OrderEditor
           initial={draft}
           assets={assets}
@@ -511,12 +522,14 @@ export function Operations(props: Props) {
                               : "No freshness limit"}
                           </small>
                         </div>
-                        <Signal pin={p} sensors={sensors} />
+                        <button aria-label={"Review trend for " + p.label} onClick={() => setTrend(p)}>
+                          <Signal pin={p} sensors={sensors} />
+                        </button>
                         <div className="rowActions">
                           <Icon label={"Locate " + p.label} onClick={() => focus(p)}>
                             <Crosshair />
                           </Icon>
-                          <Icon label={"Readings for " + p.label} onClick={() => edit(p)}>
+                          <Icon label={"Readings for " + p.label} onClick={() => setTrend(p)}>
                             <Activity />
                           </Icon>
                         </div>
