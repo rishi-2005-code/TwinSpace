@@ -221,7 +221,7 @@ export async function record(pid: string, id: string, value: number) {
   const store = tx.objectStore("readings")
   const all = (await store.get(pid)) ?? {}
   const readings = all[id]?.history ?? []
-  readings.push({ value, time: Date.now() })
+  readings.push({ value, time: Date.now(), source: "manual" })
   all[id] = { connected: false, history: readings.slice(-1000) }
   await store.put(all, pid)
   await tx.done

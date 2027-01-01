@@ -217,7 +217,11 @@ export function histories(raw: unknown, studio: Studio): Sensors {
     if (pin.kind !== "pin" || pin.state !== "sensor" || !Object.hasOwn(values, pin.id)) continue
     const history = list(dict(values[pin.id]).history, 1000).map((sample) => {
       const r = dict(sample)
-      return { time: time(r.time), value: num(r.value) }
+      return {
+        time: time(r.time),
+        value: num(r.value),
+        ...(r.source === undefined ? {} : { source: choice(r.source, ["manual", "device", "unknown"]) }),
+      }
     })
     sensors[pin.id] = { connected: false, history }
   }

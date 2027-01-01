@@ -77,9 +77,16 @@ export function tables(twin: Twin, sensors: Sensors) {
   }
   const history: Table = {
     heading: "Readings",
-    labels: ["Tag", "Sensor", "Time UTC", "Value", "Unit"],
+    labels: ["Tag", "Sensor", "Time UTC", "Value", "Unit", "Source"],
     rows: devices.flatMap((p) =>
-      (sensors[p.id]?.history ?? []).map((r) => [p.asset?.tag, p.label, stamp(r.time), r.value, p.unit]),
+      (sensors[p.id]?.history ?? []).map((r) => [
+        p.asset?.tag,
+        p.label,
+        stamp(r.time),
+        r.value,
+        p.unit,
+        r.source ?? "unknown",
+      ]),
     ),
   }
   const measurements: Table = {

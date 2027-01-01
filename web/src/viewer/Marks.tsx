@@ -80,7 +80,12 @@ function Monitor({ twin, pin, sensors, refresh }: MonitorProps) {
             <b className={readingAlarm(pin, latest.value) ? "alarm" : ""}>
               {latest.value} {pin.unit}
             </b>
-            <small>{new Date(latest.time).toLocaleString()}</small>
+            <small>
+              {new Date(latest.time).toLocaleString()}
+              {latest.source && latest.source !== "unknown"
+                ? " · " + (latest.source === "manual" ? "Manual entry" : "Device")
+                : ""}
+            </small>
           </div>
           {values.length > 1 && (
             <svg

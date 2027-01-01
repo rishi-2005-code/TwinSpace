@@ -109,7 +109,7 @@ export type Workspace = {
   projects: Twin[]
 }
 export type Change = Partial<Pick<Twin, "name" | "category" | "studio">>
-export type Reading = { time: number; value: number }
+export type Reading = { time: number; value: number; source?: "manual" | "device" | "unknown" }
 export type Sensors = Record<string, { connected: boolean; history: Reading[] }>
 export type Tool = "orbit" | "pan" | "pin" | "measure" | "scale" | "area"
 export type Mode = "model" | "points" | "wireframe"
