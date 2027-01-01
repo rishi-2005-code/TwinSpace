@@ -1,5 +1,7 @@
 # Setup and operation
 
+These instructions cover the server edition. See [Public studio](BROWSER.md) for the browser-only version, its static hosting setup and its integration tests.
+
 ## Docker Compose
 
 Use a current Docker Engine with the Compose v2 plugin. From the root of the checkout, run

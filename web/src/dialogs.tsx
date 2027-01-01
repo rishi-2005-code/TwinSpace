@@ -92,6 +92,45 @@ export function ExportDialog({
   )
 }
 
+export function DeviceDialog({ close, projects }: { close: () => void; projects: number }) {
+  return (
+    <Modal
+      title="Storage & privacy"
+      description={projects === 1 ? "1 project in this browser" : projects + " projects in this browser"}
+      close={close}
+      className="guide"
+    >
+      <ol className="steps">
+        <li>
+          <b>Photos stay on this device.</b> TwinSpace downloads its reconstruction engine on demand
+          (about 49 MB). Your browser processes the images locally.
+        </li>
+        <li>
+          <b>Use this browser to reopen projects.</b> Photos, twins and manual readings stay in this
+          browser profile. Anyone with access to the profile can view them.
+        </li>
+        <li>
+          <b>Export important work.</b> Save a GLB model and project data before clearing site storage.
+          Private browsing or low disk space can cause projects to disappear.
+        </li>
+      </ol>
+      <div className="tip">
+        <LockKeyhole />
+        No account is required. Automatic device readings and account sync are available in the
+        self-hosted edition.
+      </div>
+      <footer>
+        <a className="textButton" target="_blank" rel="noreferrer" href="/engine/licenses.txt">
+          Engine licenses
+        </a>
+        <button className="primary" onClick={close}>
+          Done
+        </button>
+      </footer>
+    </Modal>
+  )
+}
+
 export function AccountDialog({
   username,
   close,

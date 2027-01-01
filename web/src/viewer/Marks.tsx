@@ -10,6 +10,7 @@ import {
   Trash2,
   TriangleAlert,
 } from "lucide-react"
+import { onDevice } from "../browser/urls"
 import { api } from "../api"
 import {
   distance,
@@ -104,7 +105,11 @@ function Monitor({ twin, pin, sensors, refresh }: MonitorProps) {
           )}
         </div>
       ) : (
-        <p className="helper">No data yet. Record a value or connect a device using a write-only key.</p>
+        <p className="helper">
+          {onDevice
+            ? "Record a reading below to track changes on this device."
+            : "No data yet. Record a value or connect a device using a write-only key."}
+        </p>
       )}
       {latest && readingAlarm(pin, latest.value) && (
         <p className="errorLine">
@@ -135,44 +140,46 @@ function Monitor({ twin, pin, sensors, refresh }: MonitorProps) {
           Record
         </button>
       </form>
-      <div className="tokenArea">
-        <button
-          type="button"
-          className="textButton"
-          disabled={busy}
-          onClick={() => {
-            if (
-              state?.connected &&
-              !window.confirm("Replace this sensor’s write key? The original key will stop working.")
-            )
-              return
-            void run(async () => {
-              setKey((await api.key(twin.id, pin.id)).token)
-              setCopied(false)
-            })
-          }}
-        >
-          <KeyRound />
-          {state?.connected ? "Replace write key" : "Create write key"}
-        </button>
-        {state?.connected && (
+      {!onDevice && (
+        <div className="tokenArea">
           <button
             type="button"
-            className="textButton dangerText"
+            className="textButton"
             disabled={busy}
             onClick={() => {
-              if (window.confirm("Revoke this sensor’s write key?"))
-                void run(async () => {
-                  await api.key(twin.id, pin.id, "DELETE")
-                  setKey("")
-                })
+              if (
+                state?.connected &&
+                !window.confirm("Replace this sensor’s write key? The original key will stop working.")
+              )
+                return
+              void run(async () => {
+                setKey((await api.key(twin.id, pin.id)).token)
+                setCopied(false)
+              })
             }}
           >
-            Revoke key
+            <KeyRound />
+            {state?.connected ? "Replace write key" : "Create write key"}
           </button>
-        )}
-      </div>
-      {key && (
+          {state?.connected && (
+            <button
+              type="button"
+              className="textButton dangerText"
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm("Revoke this sensor’s write key?"))
+                  void run(async () => {
+                    await api.key(twin.id, pin.id, "DELETE")
+                    setKey("")
+                  })
+              }}
+            >
+              Revoke key
+            </button>
+          )}
+        </div>
+      )}
+      {!onDevice && key && (
         <div className="keyBlock">
           <p className="helper">
             Copy this command now. The key is shown once. Replace the sample value with a real reading.
@@ -414,7 +421,9 @@ function PinFields({ pin, sample, update }: { pin: Pin; sample: boolean; update:
           </div>
           <p className="helper">
             <Radio />
-            Save this pin to add readings or connect a sensor.
+            {onDevice
+              ? "Save this pin to add readings on this device."
+              : "Save this pin to add readings or connect a sensor."}
           </p>
         </>
       )}
@@ -430,7 +439,10 @@ function PinFields({ pin, sample, update }: { pin: Pin; sample: boolean; update:
       </label>
       {sample && (
         <p className="helper">
-          Sample edits are saved in this browser. Sensor connections are available on your own twins.
+          Sample edits are saved in this browser.{" "}
+          {onDevice
+            ? "Create your own twin to record sensor readings."
+            : "Sensor connections are available on your own twins."}
         </p>
       )}
     </>

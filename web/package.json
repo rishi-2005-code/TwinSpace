@@ -7,25 +7,34 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "check": "tsc --noEmit",
-    "format": "prettier --write src tests *.ts *.json index.html --ignore-path .prettierignore",
+    "format": "prettier --write src tests scripts/*.mjs *.ts *.json index.html --ignore-path .prettierignore",
     "e2e": "playwright test",
-    "format:check": "prettier --check src tests *.ts *.json index.html --ignore-path .prettierignore"
+    "format:check": "prettier --check src tests scripts/*.mjs *.ts *.json index.html --ignore-path .prettierignore",
+    "build:browser": "tsc --noEmit && vite build --mode browser --outDir site-dist && node scripts/engine-assets.mjs",
+    "test:browser": "node scripts/test-engine.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.2",
     "@fontsource-variable/manrope": "^6.0.0",
+    "colmap-wasm": "0.1.0",
+    "delaunator": "5.0.1",
+    "idb": "8.0.3",
     "lucide-react": "^1.98.0",
+    "onnxruntime-web": "1.31.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.188.0"
   },
   "devDependencies": {
+    "@napi-rs/canvas": "1.2.1",
     "@playwright/test": "^1.66.1",
+    "@types/delaunator": "5.0.3",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "fake-indexeddb": "6.2.4",
     "prettier": "^3.10.3",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"

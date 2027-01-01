@@ -14,6 +14,7 @@ import {
   Upload,
   X,
 } from "lucide-react"
+import { onDevice } from "./browser/urls"
 import { upload } from "./api"
 import { categories, niceError, picture, type Category, type Twin } from "./types"
 import { ErrorLine, Icon, Modal, Spin } from "./ui"
@@ -30,7 +31,11 @@ export function UploadBox({ onFiles, guide }: { onFiles: (files: File[]) => void
   return (
     <section className="newTwin">
       <h2>Create a twin</h2>
-      <p>Turn photos of your space into an interactive 3D model.</p>
+      <p>
+        {onDevice
+          ? "Build a 3D model in your browser. Photos stay on this device."
+          : "Turn photos of your space into an interactive 3D model."}
+      </p>
       <input
         type="file"
         hidden
@@ -69,7 +74,7 @@ export function UploadBox({ onFiles, guide }: { onFiles: (files: File[]) => void
           </span>
         </div>
         <b>{dragging ? "Release to add photos" : "Drop photos here"}</b>
-        <span>JPG, PNG, HEIC or WebP</span>
+        <span>{onDevice ? "JPG, PNG, WebP or AVIF" : "JPG, PNG, HEIC or WebP"}</span>
         <button className="primary uploadButton" type="button">
           <Upload />
           Upload photos
@@ -171,7 +176,11 @@ export function UploadDialog({ draft, close, created, number }: Props) {
         !/\.(jpe?g|png|webp|heif|heic|tiff?|avif)$/i.test(f.name) &&
         !accept.split(",").includes(f.type)
       ) {
-        setError("Choose still images in JPEG, PNG, HEIC, AVIF, TIFF or WebP format.")
+        setError(
+          onDevice
+            ? "Choose a browser-readable photo such as JPEG, PNG, AVIF or WebP."
+            : "Choose still images in JPEG, PNG, HEIC, AVIF, TIFF or WebP format.",
+        )
         continue
       }
       if (f.size > 32 * mb) {
@@ -384,7 +393,11 @@ export function UploadDialog({ draft, close, created, number }: Props) {
           </div>
           <div className="uploadMeta">
             <span>
-              {size ? (size / mb).toFixed(1) + " / 512 MB" : "JPG, PNG, HEIC, WebP, AVIF, TIFF"}
+              {size
+                ? (size / mb).toFixed(1) + " / 512 MB"
+                : onDevice
+                  ? "JPG, PNG, WebP, AVIF"
+                  : "JPG, PNG, HEIC, WebP, AVIF, TIFF"}
             </span>
             <button
               type="button"
@@ -413,9 +426,9 @@ export function UploadDialog({ draft, close, created, number }: Props) {
                     ? "A single photo estimates the visible surface. Hidden sides won’t be reconstructed."
                     : practice
                       ? "Practice images are rendered views. This build runs the full reconstruction pipeline."
-                      : count > 26
+                      : count > (onDevice ? 12 : 26)
                         ? "Keep photos in walking order. Large sets match nearby views to speed up processing."
-                        : "Aim for 70% overlap between views. Select a thumbnail to make it the first photo."}
+                        : "Aim for 70% overlap. Unseen areas can have gaps. Select a thumbnail to make it first."}
                 </span>
               </div>
             )
@@ -428,8 +441,10 @@ export function UploadDialog({ draft, close, created, number }: Props) {
           <div className="progressBlock" aria-live="polite">
             <span>
               {progress < 100
-                ? "Uploading photos · " + progress + "%"
-                : "Checking and preparing images…"}
+                ? (onDevice ? "Preparing photos · " : "Uploading photos · ") + progress + "%"
+                : onDevice
+                  ? "Saving photos on this device…"
+                  : "Checking and preparing images…"}
             </span>
             <progress value={progress} max={100} />
           </div>
@@ -440,11 +455,11 @@ export function UploadDialog({ draft, close, created, number }: Props) {
             className="secondary"
             onClick={() => (progress !== null ? abort.current?.abort() : close())}
           >
-            {progress !== null ? "Cancel upload" : "Cancel"}
+            {progress !== null && !onDevice ? "Cancel upload" : "Cancel"}
           </button>
           <button className="primary" disabled={busy || !count || tooBig}>
             {busy ? <Spin /> : <FolderInput />}
-            {progress !== null ? "Uploading…" : "Build twin"}
+            {progress !== null ? (onDevice ? "Preparing…" : "Uploading…") : "Build twin"}
           </button>
         </footer>
       </form>

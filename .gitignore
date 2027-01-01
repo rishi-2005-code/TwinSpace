@@ -19,3 +19,5 @@ test-results/
 *.db-*
 *.sqlite*
 *.log
+
+site-dist/

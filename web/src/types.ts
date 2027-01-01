@@ -1,3 +1,5 @@
+import { onDevice, localLinks } from "./browser/urls"
+
 export type Vec = [number, number, number]
 export const categories = [
   "Industrial",
@@ -70,17 +72,21 @@ export const formatDistance = (m: Measurement, s: Studio) => {
 }
 export const working = (t: Twin) => t.status === "processing" || t.status === "queued"
 export const asset = (p: Twin, name: "model.glb" | "cloud.ply") =>
-  (p.sample ? "/samples/" + p.id : "/api/projects/" + p.id + "/files/output") + "/" + name
+  onDevice && !p.sample
+    ? (localLinks(p.id)?.[name === "model.glb" ? "glb" : "ply"] ?? "")
+    : (p.sample ? "/samples/" + p.id : "/api/projects/" + p.id + "/files/output") + "/" + name
 export const picture = (p: Twin, id = 0, full = false) =>
   p.sample
     ? "/samples/" + p.id + "/cover.webp"
-    : "/api/projects/" +
-      p.id +
-      "/files/" +
-      (full ? "images" : "thumbs") +
-      "/" +
-      String(id).padStart(3, "0") +
-      ".jpg"
+    : onDevice
+      ? (localLinks(p.id)?.images[id]?.[full ? "full" : "thumb"] ?? "")
+      : "/api/projects/" +
+        p.id +
+        "/files/" +
+        (full ? "images" : "thumbs") +
+        "/" +
+        String(id).padStart(3, "0") +
+        ".jpg"
 export const uuid = () =>
   typeof crypto.randomUUID === "function"
     ? crypto.randomUUID()

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react"
 import {
+  HardDrive,
   BookOpen,
   Box,
   Check,
@@ -25,10 +26,11 @@ import {
   UserRound,
   X,
 } from "lucide-react"
+import { onDevice } from "./browser/urls"
 import { api, ApiError } from "./api"
 import { examples } from "./samples"
 import { niceError, picture, working, type Twin, type Workspace, type Change } from "./types"
-import { AccountDialog, Confirm, Empty, ExportDialog, Guide, Rename } from "./dialogs"
+import { DeviceDialog, AccountDialog, Confirm, Empty, ExportDialog, Guide, Rename } from "./dialogs"
 import { Icon, Spin, useDismiss } from "./ui"
 import { UploadBox, UploadDialog, type Draft } from "./Upload"
 import type { ViewerHandle } from "./viewer/Viewer"
@@ -122,7 +124,12 @@ export default function App() {
           load()
           return
         }
-        if (failures === 2) notify("Waiting for the server. Your build can keep running.")
+        if (failures === 2)
+          notify(
+            onDevice
+              ? "Reconnecting to browser storage…"
+              : "Waiting for the server. Your build can keep running.",
+          )
       }
       if (live) timeout = window.setTimeout(poll, failures ? 4000 : 1200)
     }
@@ -335,10 +342,14 @@ export default function App() {
             setDialog("account")
           }}
         >
-          <div className="avatar">{username ? username.slice(0, 1).toUpperCase() : <UserRound />}</div>
+          <div className="avatar">
+            {onDevice ? <HardDrive /> : username ? username.slice(0, 1).toUpperCase() : <UserRound />}
+          </div>
           <span>
-            <b>{username ?? "Guest workspace"}</b>
-            <small>{username ? "Manage account" : "Sign in to sync projects"}</small>
+            <b>{onDevice ? "On this device" : (username ?? "Guest workspace")}</b>
+            <small>
+              {onDevice ? "Storage & privacy" : username ? "Manage account" : "Sign in to sync projects"}
+            </small>
           </span>
           <ChevronsUpDown />
         </button>
@@ -410,7 +421,10 @@ export default function App() {
           created={created}
         />
       )}
-      {dialog === "account" && (
+      {dialog === "account" && onDevice && (
+        <DeviceDialog close={close} projects={data?.projects.length ?? 0} />
+      )}
+      {dialog === "account" && !onDevice && (
         <AccountDialog
           username={username}
           hasProjects={!!data?.projects.length}
@@ -658,7 +672,9 @@ function Build({
             </div>
             <p>
               <Clock3 />
-              You can explore other twins while this one builds.
+              {onDevice
+                ? "Keep this tab open. Several photos can take a few minutes."
+                : "You can explore other twins while this one builds."}
             </p>
             <button className="secondary" onClick={() => control(p, "cancel")}>
               Cancel build

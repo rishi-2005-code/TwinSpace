@@ -1,5 +1,8 @@
 import type { Change, Sensors, Twin, Workspace } from "./types"
 
+import { onDevice } from "./browser/urls"
+const browser = onDevice ? import("./browser/store") : null
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -9,6 +12,7 @@ export class ApiError extends Error {
   }
 }
 export async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  if (onDevice) throw new Error("This feature requires the self-hosted edition.")
   const response = await fetch("/api" + path, {
     method,
     headers: { "X-TwinSpace": "studio", ...(body ? { "Content-Type": "application/json" } : {}) },
@@ -26,6 +30,7 @@ export async function request<T>(path: string, method = "GET", body?: unknown): 
   return data as T
 }
 export function upload(form: FormData, progress: (percent: number) => void, abort: AbortSignal) {
+  if (browser) return browser.then((b) => b.upload(form, progress, abort))
   return new Promise<Twin>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open("POST", "/api/projects")
@@ -53,19 +58,27 @@ export function upload(form: FormData, progress: (percent: number) => void, abor
 }
 
 export const api = {
-  workspace: () => request<Workspace>("/workspace"),
+  workspace: () => (browser ? browser.then((b) => b.workspace()) : request<Workspace>("/workspace")),
   login: (action: "login" | "register", username: string, password: string) =>
     request("/account/" + action, "POST", { username, password }),
   logout: () => request("/logout", "POST"),
-  get: (id: string) => request<Twin>("/projects/" + id),
+  get: (id: string) => (browser ? browser.then((b) => b.get(id)) : request<Twin>("/projects/" + id)),
   edit: (p: Twin, change: Change) =>
-    request<Twin>("/projects/" + p.id, "PATCH", { revision: p.revision, ...change }),
-  remove: (id: string) => request("/projects/" + id, "DELETE"),
+    browser
+      ? browser.then((b) => b.edit(p, change))
+      : request<Twin>("/projects/" + p.id, "PATCH", { revision: p.revision, ...change }),
+  remove: (id: string) =>
+    browser ? browser.then((b) => b.remove(id)) : request("/projects/" + id, "DELETE"),
   job: (id: string, action: "cancel" | "retry") =>
-    request<Twin>("/projects/" + id + "/" + action, "POST"),
-  sensors: (pid: string) => request<Sensors>("/projects/" + pid + "/sensors"),
+    browser
+      ? browser.then((b) => b.job(id, action))
+      : request<Twin>("/projects/" + id + "/" + action, "POST"),
+  sensors: (pid: string) =>
+    browser ? browser.then((b) => b.sensors(pid)) : request<Sensors>("/projects/" + pid + "/sensors"),
   key: (pid: string, id: string, method = "POST") =>
     request<{ token: string }>("/projects/" + pid + "/sensors/" + id + "/key", method),
   record: (pid: string, id: string, value: number) =>
-    request("/projects/" + pid + "/sensors/" + id + "/values", "POST", { value }),
+    browser
+      ? browser.then((b) => b.record(pid, id, value))
+      : request("/projects/" + pid + "/sensors/" + id + "/values", "POST", { value }),
 }
