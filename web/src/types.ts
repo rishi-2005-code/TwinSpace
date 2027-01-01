@@ -103,7 +103,11 @@ export type Twin = {
   sample?: boolean
   role?: "owner" | "editor" | "viewer"
 }
-export type Workspace = { username: string | null; projects: Twin[] }
+export type Workspace = {
+  policy?: { registration: boolean; guestBuilds: boolean }
+  username: string | null
+  projects: Twin[]
+}
 export type Change = Partial<Pick<Twin, "name" | "category" | "studio">>
 export type Reading = { time: number; value: number }
 export type Sensors = Record<string, { connected: boolean; history: Reading[] }>

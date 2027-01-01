@@ -74,6 +74,7 @@ export default function App() {
   const [failed, setFailed] = useState("")
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [backup, setBackup] = useState<File>()
+  const [resumeUpload, setResumeUpload] = useState(false)
   const [draft, setDraft] = useState<Draft>({ files: [] })
   const [message, setMessage] = useState("")
   const [sidebar, setSidebar] = useState(false)
@@ -179,9 +180,16 @@ export default function App() {
     setDraft({ files, source, practice })
     setDragging(false)
     setSidebar(false)
-    setDialog("upload")
+    const signIn = !onDevice && !username && data?.policy?.guestBuilds === false
+    setResumeUpload(signIn)
+    setDialog(signIn ? "account" : "upload")
   }
-  const close = () => setDialog(null)
+  const close = () => {
+    setResumeUpload(false)
+    setDialog(null)
+    setDraft({ files: [] })
+    setBackup(undefined)
+  }
   const guide = () => {
     setSidebar(false)
     setDialog("guide")
@@ -488,12 +496,18 @@ export default function App() {
       {dialog === "account" && !onDevice && (
         <AccountDialog
           username={username}
+          registration={data?.policy?.registration ?? true}
+          resumeUpload={resumeUpload}
           hasProjects={!!data?.projects.length}
           close={close}
           reload={async () => {
             await reload()
             setSelected("")
             history.replaceState(null, "", location.pathname)
+            if (resumeUpload) {
+              setResumeUpload(false)
+              setDialog("upload")
+            } else close()
           }}
         />
       )}

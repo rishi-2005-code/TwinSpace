@@ -249,17 +249,23 @@ export function DeviceDialog({
 }
 
 export function AccountDialog({
+  registration,
+  resumeUpload,
   username,
   close,
   reload,
   hasProjects,
 }: {
+  registration: boolean
+  resumeUpload: boolean
   username: string | null
   close: () => void
   reload: () => Promise<void>
   hasProjects: boolean
 }) {
-  const [action, setAction] = useState<"login" | "register">("register")
+  const [action, setAction] = useState<"login" | "register">(
+    registration && !resumeUpload ? "register" : "login",
+  )
   const [name, setName] = useState("")
   const [password, setPassword] = useState("")
   const [busy, setBusy] = useState(false)
@@ -272,7 +278,6 @@ export function AccountDialog({
       if (username) await api.logout()
       else await api.login(action, name, password)
       await reload()
-      close()
     } catch (e) {
       setError(niceError(e))
       setBusy(false)
@@ -304,31 +309,39 @@ export function AccountDialog({
   return (
     <Modal
       title={register ? "Save your workspace" : "Sign in to TwinSpace"}
-      description="Guest projects are linked to this browser. Use an account to reopen them on other devices connected to this server."
+      description={
+        resumeUpload
+          ? "This site requires an account to build a twin. Sign in to continue with your selected photos."
+          : registration
+            ? "Guest projects are linked to this browser. Use an account to reopen them on other devices connected to this server."
+            : "Use your existing account. Contact your site administrator to request access."
+      }
       close={close}
       locked={busy}
       className="accountModal"
     >
-      <div className="toggle">
-        <button
-          aria-pressed={register}
-          onClick={() => {
-            setAction("register")
-            setError("")
-          }}
-        >
-          Create account
-        </button>
-        <button
-          aria-pressed={!register}
-          onClick={() => {
-            setAction("login")
-            setError("")
-          }}
-        >
-          Sign in
-        </button>
-      </div>
+      {registration && (
+        <div className="toggle">
+          <button
+            aria-pressed={register}
+            onClick={() => {
+              setAction("register")
+              setError("")
+            }}
+          >
+            Create account
+          </button>
+          <button
+            aria-pressed={!register}
+            onClick={() => {
+              setAction("login")
+              setError("")
+            }}
+          >
+            Sign in
+          </button>
+        </div>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault()
