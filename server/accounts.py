@@ -4,7 +4,7 @@ import asyncio
 import secrets
 import sqlite3
 import time
-from collections import defaultdict, deque
+from collections import deque
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
@@ -18,13 +18,13 @@ from .store import COOKIE, connect, digest, identity, now, public_project, start
 
 router = APIRouter(prefix="/api")
 hasher = PasswordHasher()
-attempts = defaultdict(deque)
 slots = asyncio.Semaphore(2)
 
 
 def limit(request: Request):
     key = request.client.host if request.client else "local"
-    queue = attempts[key]
+    attempts = request.app.state.signin_attempts
+    queue = attempts.setdefault(key, deque())
     stamp = time.monotonic()
     while queue and queue[0] < stamp - 60:
         queue.popleft()

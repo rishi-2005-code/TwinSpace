@@ -19,6 +19,7 @@ from .jobs import Queue
 async def lifespan(app):
     with store.exclusive_installation():
         store.initialize()
+        app.state.signin_attempts = {}
         jobs = Queue()
         app.state.jobs = jobs
         task = asyncio.create_task(jobs.loop())

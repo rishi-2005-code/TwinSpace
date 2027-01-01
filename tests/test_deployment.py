@@ -129,3 +129,17 @@ def test_readiness_is_separate_from_liveness(client, monkeypatch):
     response = client.get("/api/ready")
     assert response.status_code == 503 and response.json() == {"status": "unavailable"}
     assert client.get("/api/health").status_code == 200
+
+
+def test_throttling_is_enforced_per_installation(client):
+    for _ in range(12):
+        response = client.post(
+            "/api/account/bad", json={"username": "Tester", "password": "Demo-password"}
+        )
+        assert response.status_code == 404
+    assert (
+        client.post(
+            "/api/account/register", json={"username": "Tester", "password": "Demo-password"}
+        ).status_code
+        == 429
+    )
