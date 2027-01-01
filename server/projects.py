@@ -18,7 +18,7 @@ from .collaboration import accessible, activity, describe_changes, protect_recor
 from .config import MAX_BATCH, MAX_FILE, MAX_JOBS, MAX_PHOTOS, MAX_PROJECTS
 from .photos import PhotoError, normalize
 from .schemas import Category, Change, Name
-from .store import EMPTY, connect, now, project_folder, public_project
+from .store import EMPTY, connect, now, project_folder, public_project, storage_available
 
 router = APIRouter(prefix="/api/projects")
 photo_slots = asyncio.Semaphore(2)
@@ -29,6 +29,8 @@ def owned(db, owner: str, pid: str):
 
 
 def capacity(db, owner: str, creating=True):
+    if not storage_available():
+        raise HTTPException(507, "The server is low on storage. Ask an administrator to free up space.")
     if not config.ALLOW_GUEST_BUILDS:
         account = db.execute("SELECT username FROM owners WHERE id=?", (owner,)).fetchone()
         if not account or not account["username"]:

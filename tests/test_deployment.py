@@ -110,3 +110,14 @@ def test_installation_lease_is_exclusive_and_released_on_error(isolated):
         store.initialize()
         with store.connect(write=True) as db:
             db.execute("SELECT * FROM projects")
+
+
+def test_disk_reserve_refuses_build_and_preserves_existing_work(client, monkeypatch):
+    from test_studio import create
+
+    pid = create(client)
+    monkeypatch.setattr(config, "RESERVE_BYTES", 2**63)
+    response = client.post("/api/projects")
+    assert response.status_code == 507
+    assert client.get("/api/projects/" + pid).is_success
+    assert len(client.get("/api/workspace").json()["projects"]) == 1

@@ -39,3 +39,4 @@ SECURE_COOKIES = flag("TWINSPACE_SECURE_COOKIES", False)
 ALLOWED_HOSTS = [
     s.strip().lower() for s in os.getenv("TWINSPACE_ALLOWED_HOSTS", "").split(",") if s.strip()
 ]
+RESERVE_BYTES = integer("TWINSPACE_DISK_RESERVE_MB", 0, minimum=0) * 1024 * 1024

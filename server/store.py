@@ -3,6 +3,7 @@
 import hashlib
 import json
 import secrets
+import shutil
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -15,6 +16,11 @@ DATABASE = DATA / "studio.db"
 PROJECTS = DATA / "projects"
 COOKIE = "twinspace_session"
 EMPTY = {"marks": [], "scale": None, "unit": "m"}
+
+
+def storage_available(required: int = 0) -> bool:
+    """A configurable disk floor. Actual I/O can still fail after preflight."""
+    return not config.RESERVE_BYTES or shutil.disk_usage(DATA).free >= config.RESERVE_BYTES + required
 
 
 def now() -> int:
