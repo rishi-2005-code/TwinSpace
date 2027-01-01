@@ -1,4 +1,6 @@
 import { type Twin, type Sensors, type Vec, type Pin, saveFile, titleFile } from "../types"
+import { spreadsheetText } from "./csv"
+import { headings } from "./register"
 import { answers } from "./inspection"
 import { summary, orderStates, outcomes, condition, isLate, nextDue } from "./records"
 import { comparison, prettyLength } from "./scale"
@@ -14,17 +16,7 @@ export function tables(twin: Twin, sensors: Sensors) {
   const studio = twin.studio
   const assetsTable: Table = {
     heading: "Asset register",
-    labels: [
-      "Tag",
-      "Asset",
-      "System",
-      "Zone",
-      "Criticality",
-      "Responsible",
-      "Next due",
-      "Model XYZ",
-      "Notes",
-    ],
+    labels: [...headings],
     rows: assets.map((p) => [
       p.asset.tag,
       p.label,
@@ -143,7 +135,7 @@ export function csv(table: Table) {
   const cell = (value: Cell) => {
     if (typeof value === "number") return String(value)
     const text = String(value ?? "")
-    const safe = /^[\s\u0000-\u001f]*[=+@-]|^[\t\r\n]/u.test(text) ? "'" + text : text
+    const safe = spreadsheetText(text)
     return '"' + safe.replaceAll('"', '""') + '"'
   }
   return (

@@ -682,3 +682,13 @@ test("3D placement and undo only touch unsited creates and leave the original tw
   assert.deepEqual(updated.marks.at(-1).a, [-1, 2, -1])
   assert.equal(updated.marks[0].a, pump.a)
 })
+test("spreadsheet-safe exports preserve leading apostrophes and multiline equipment notes", async () => {
+  const { reviewRegister } = await import("../src/operations/register.ts")
+  for (const body of ["=123", "'+92", "'''-9", "\twest", "@refer", "first\nsecond", '"left", right']) {
+    const pin = { ...pump, body }
+    const site = { ...model, id: "live", status: "ready", studio: { ...model.studio, marks: [pin] } }
+    const plan = reviewRegister(site, csv(tables(site, {}).assets))
+    assert.equal(plan.rows[0].draft.body, body)
+    assert.equal(plan.rows[0].action, "unchanged")
+  }
+})

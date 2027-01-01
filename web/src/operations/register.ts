@@ -1,6 +1,6 @@
 import { systems, priorities, uuid, type Twin, type Studio, type AssetPin, type Vec } from "../types"
 import { assetsOf, newAsset, validTag } from "./records"
-import { parseSheet } from "./csv"
+import { parseSheet, unprefix } from "./csv"
 
 export const headings = [
   "Tag",
@@ -76,9 +76,7 @@ export function reviewRegister(twin: Twin, source: string): RegisterPlan {
       const cell = (key: string, fallback = "", max = 80) => {
         const index = fields.indexOf(key)
         if (index < 0) return fallback
-        let raw = row.fields[index]
-        // Reverse the spreadsheet-escaping prefix on our own exports, never evaluate it.
-        if (/^'(?:[\s\u0000-\u001f]*[=+@-]|[\t\r\n])/.test(raw)) raw = raw.slice(1)
+        const raw = unprefix(row.fields[index])
         const v = key === "Notes" ? raw : raw.trim()
         if (v.length > max) throw new Error(key + " exceeds " + max + " characters.")
         return v

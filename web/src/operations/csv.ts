@@ -78,3 +78,8 @@ export function parseSheet(source: string): Row[] {
   if (rows.length < 2) throw new Error("Include column headers and at least one asset.")
   return rows
 }
+
+// Also escape already-prefixed formula-like text so a round trip preserves apostrophes.
+const needsPrefix = /^'*(?:[\s\u0000-\u001f]*[=+@-]|[\t\r\n])/u
+export const spreadsheetText = (s: string) => (needsPrefix.test(s) ? "'" + s : s)
+export const unprefix = (s: string) => (s.startsWith("'") && needsPrefix.test(s) ? s.slice(1) : s)
