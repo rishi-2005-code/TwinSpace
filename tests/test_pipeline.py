@@ -88,3 +88,48 @@ def test_nonoverlap_is_explicit_and_first_view_remains_usable(running):
     assert result["faces"] > 1000
     assert [camera["id"] for camera in result["cameras"]] == [0]
     assert running.get(url + "/files/output/model.glb").content[:4] == b"glTF"
+
+
+def test_recover_project_team_and_sensor_from_an_offline_snapshot(isolated, monkeypatch):
+    """Reopen an actual reconstruction after a full operator-led recovery."""
+    from server import store
+    from server.manage import main
+
+    monkeypatch.setenv("TWINSPACE_MODELS", str(MODEL_DIR))
+    monkeypatch.setenv("TWINSPACE_OFFLINE", "1")
+    account = {"username": "Maintenance", "password": "Demo-account-recovery1"}
+    colleague = {"username": "Inspector", "password": "Demo-account-recovery2"}
+    headers = {"X-TwinSpace": "studio"}
+    with TestClient(app, headers=headers) as studio:
+        studio.get("/api/workspace")
+        assert studio.post("/api/account/register", json=colleague).is_success
+        studio.post("/api/logout")
+        studio.get("/api/workspace")
+        assert studio.post("/api/account/register", json=account).is_success
+        url, item = upload(studio, [(PHOTOS / "01.jpg").read_bytes()])
+        image = studio.get(url + "/files/output/model.glb").content
+        pin = {"id": "s1", "a": [0, 0, 0], "label": "Pump", "kind": "pin", "state": "sensor"}
+        assert studio.patch(
+            url, json={"revision": item["revision"], "studio": {**store.EMPTY, "marks": [pin]}}
+        ).is_success
+        assert studio.put(url + "/team/Inspector", json={"role": "viewer"}).is_success
+        assert studio.post(url + "/sensors/s1/key").is_success
+        assert studio.post(url + "/sensors/s1/values", json={"value": 14}).is_success
+
+    archive = isolated.parent / "dr.tsbackup"
+    final = isolated.parent / "copy"
+    main(["backup", str(archive)])
+    main(["verify", str(archive)])
+    main(["restore", str(archive), str(final)])
+    monkeypatch.setattr(store, "DATA", final)
+    monkeypatch.setattr(store, "PROJECTS", final / "projects")
+    monkeypatch.setattr(store, "DATABASE", final / "studio.db")
+    monkeypatch.setenv("TWINSPACE_DATA", str(final))
+    with TestClient(app, headers=headers) as recovered:
+        assert not recovered.get("/api/workspace").json()["projects"]
+        assert recovered.post("/api/account/login", json=colleague).is_success
+        assert recovered.get(url).json()["role"] == "viewer"
+        assert recovered.get(url + "/files/output/model.glb").content == image
+        values = recovered.get(url + "/sensors").json()["s1"]
+        assert values["history"][0]["value"] == 14 and not values["connected"]
+        assert recovered.get(url + "/activity").json()[0]["actor"] == "Maintenance"
