@@ -51,3 +51,36 @@ test("asymmetric floor plans keep every doorway connected to the same lobby", ()
     }
   }
 })
+const { spawn, step, slide, boom, idle } = await import("../src/walk/motion.ts")
+test("controlled walking reaches both sides, slides at corners and cannot run through a partition", () => {
+  const plan = floorPlan(suggestedRooms({ category: "Industrial" }))
+  for (const room of plan.suites) {
+    const body = spawn({ x: 0, z: room.z, yaw: arrival(room).yaw })
+    const tick = (input, n) => {
+      for (let i = 0; i < n; i++)
+        step(body, { ...idle(), ...input }, 1 / 30, (p, d) => slide(p, d, plan.walls))
+    }
+    tick({ forward: 1 }, 50)
+    assert.equal(currentRoom(plan, body), room)
+    tick({ forward: 1, jog: true }, 180)
+    assert(inside(room, body, -0.3))
+    tick({ forward: 1, side: 1, jog: true }, 120)
+    assert(inside(room, body, -0.3))
+  }
+  const wall = [{ x: 0, z: 1, w: 3, d: 0.2 }]
+  assert(Math.abs(boom({ x: 0, z: 0 }, { x: 0, z: 1 }, 3, wall) - 0.8) < 1e-8)
+  assert.equal(boom({ x: 0, z: 0 }, { x: 1, z: 0 }, 3, wall), 3)
+})
+test("locomotion stays independent of frame rate and caps a suspended tab's time step", () => {
+  const simulate = (fps, side = 0) => {
+    const b = spawn(start)
+    for (let i = 0; i < fps * 2; i++)
+      step(b, { ...idle(), forward: 1, side }, 1 / fps, (p, d) => slide(p, d, []))
+    return Math.hypot(b.x - start.x, b.z - start.z)
+  }
+  assert(Math.abs(simulate(144) - simulate(15)) < 0.02)
+  assert(Math.abs(simulate(60) - simulate(60, 1)) < 1e-5)
+  const b = spawn(start)
+  step(b, { ...idle(), forward: 1, jog: true }, 60, (p, d) => slide(p, d, []))
+  assert(Math.abs(b.z - start.z) < 0.41)
+})
