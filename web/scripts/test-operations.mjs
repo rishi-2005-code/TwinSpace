@@ -373,3 +373,24 @@ test("an inspection cannot close incomplete and a recurring task starts with a b
   assert.equal(next.checks[0].state, "pending")
   assert.equal(next.checks[0].note, "")
 })
+
+test("portable projects retain inspection outcomes and reject invalid checklist fields", () => {
+  const c = { id: "tag", label: "Verify tag", note: "matches", state: "passed" }
+  const order = { ...newOrder(pump), title: "Record asset", checks: [c] }
+  const studio = orderChange(model.studio, pump.id, order)
+  const read = () => projectData({ ...model, studio }).studio.marks[0].asset.orders[0]
+  assert.deepEqual(read().checks, [c])
+  for (const bad of [
+    [c, c],
+    [{ ...c, id: "constructor" }],
+    [{ ...c, label: "" }],
+    [{ ...c, state: "ok" }],
+    [{ ...c, note: "x".repeat(241) }],
+    Array(13).fill(c),
+  ]) {
+    studio.marks[0].asset.orders[0].checks = bad
+    assert.throws(read)
+  }
+  delete studio.marks[0].asset.orders[0].checks
+  assert.equal(read().checks, undefined)
+})

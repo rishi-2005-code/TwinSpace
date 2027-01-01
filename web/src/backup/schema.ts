@@ -12,7 +12,7 @@ import {
   type Sensors,
   type Result,
 } from "../types"
-import { addDays, validTag } from "../operations/records"
+import { addDays, validTag, validateInspection } from "../operations/records"
 import { polygon } from "../operations/geometry"
 
 // A backup may come from outside this browser. Copy only well-formed fields.
@@ -71,7 +71,19 @@ function order(raw: unknown): Order {
       ? result && resolution.trim() && finished !== null && finished >= created
       : result === null && !resolution && finished === null,
   )
-  return {
+  const record: Order = {
+    checks:
+      o.checks === undefined
+        ? undefined
+        : list(o.checks, 12).map((raw) => {
+            const check = dict(raw)
+            return {
+              id: id(check.id),
+              label: str(check.label, 80, true),
+              state: choice(check.state, ["pending", "passed", "failed", "na"]),
+              note: str(check.note, 240),
+            }
+          }),
     id: id(o.id),
     title: str(o.title, 80, true),
     assignee: str(o.assignee),
@@ -84,6 +96,8 @@ function order(raw: unknown): Order {
     resolution,
     interval: int(o.interval, 3650),
   }
+  validateInspection(record)
+  return record
 }
 function equipment(raw: unknown): Asset {
   const a = dict(raw),
