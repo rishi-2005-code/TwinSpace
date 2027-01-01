@@ -308,6 +308,14 @@ export async function ifc(twin: Twin, bytes: ArrayBuffer, issued = new Date()) {
               task +
               ",$)",
           )
+          const inspection: Props = {}
+          for (const [index, item] of (work.checks ?? []).entries()) {
+            const field = "Check" + String(index + 1).padStart(2, "0")
+            inspection[field + "Id"] = item.id
+            inspection[field + "Prompt"] = item.label
+            inspection[field + "Finding"] = item.state
+            inspection[field + "Note"] = item.note
+          }
           await properties(task, wk, {
             Assignee: work.assignee,
             Priority: work.priority,
@@ -317,6 +325,7 @@ export async function ifc(twin: Twin, bytes: ArrayBuffer, issued = new Date()) {
             FinishedUTC: work.finished == null ? null : new Date(work.finished).toISOString(),
             Outcome: work.result ? outcomes[work.result] : "",
             Resolution: work.resolution,
+            ...inspection,
           })
         }
       } else {

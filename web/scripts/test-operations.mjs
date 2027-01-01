@@ -238,7 +238,11 @@ test("IFC4 reference uses stable unique GUIDs, located assets, linked tasks and 
   const { readFile } = await import("node:fs/promises")
   const file = await readFile(new URL("../public/samples/foundry/model.glb", import.meta.url))
   const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.length)
-  const order = { ...newOrder(pump), title: "Check fan's mounting" }
+  const order = {
+    ...newOrder(pump),
+    title: "Check fan's mounting",
+    checks: [{ id: "housing", label: "Panel ID", state: "passed", note: "Owner's tag matches" }],
+  }
   const sample = {
     ...model,
     id: "test",
@@ -255,6 +259,8 @@ test("IFC4 reference uses stable unique GUIDs, located assets, linked tasks and 
   assert(a.includes("IFCTRIANGULATEDFACESET("))
   assert(a.includes("IFCRELASSIGNSTOPROCESS("))
   assert(a.includes("IFCTASK("))
+  assert(a.includes("'Check01Finding',$,IFCTEXT('passed')"))
+  assert(a.includes("Owner''s tag matches"))
   assert(a.includes("Check fan''s mounting"))
   assert(a.includes("\\X2\\5DE55382\\X0\\ owner''s site"))
   assert(a.includes("IFCCARTESIANPOINT((0.5,-1.5,1.))"))
