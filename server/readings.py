@@ -75,13 +75,15 @@ def manual(pid: str, pin: str, reading: Reading, owner: str = Depends(user)):
 
 
 @router.get("/projects/{pid}/sensors")
-def values(pid: str, owner: str = Depends(user), full: bool = False):
+def values(pid: str, owner: str = Depends(user), full: bool = False, sensor: str | None = None):
     with connect() as db:
         row = accessible(db, owner, pid)
+        if sensor is not None:
+            require_sensor(row, sensor)
         keys = {r[0] for r in db.execute("SELECT pin FROM ingests WHERE project=?", (pid,))}
         result = {}
         for mark in json.loads(row["studio"])["marks"]:
-            if mark.get("state") != "sensor":
+            if mark.get("state") != "sensor" or (sensor is not None and mark["id"] != sensor):
                 continue
             pin = mark["id"]
             history = db.execute(

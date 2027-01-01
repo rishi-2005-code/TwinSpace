@@ -90,6 +90,14 @@ export const api = {
     browser
       ? browser.then((b) => b.sensors(pid))
       : request<Sensors>("/projects/" + pid + "/sensors" + (full ? "?full=true" : "")),
+  history: async (pid: string, pin: string) => {
+    const data = browser
+      ? await (await browser).sensors(pid)
+      : await request<Sensors>(
+          "/projects/" + pid + "/sensors?full=true&sensor=" + encodeURIComponent(pin),
+        )
+    return data[pin]?.history ?? []
+  },
   key: (pid: string, id: string, method = "POST") =>
     request<{ token: string }>("/projects/" + pid + "/sensors/" + id + "/key", method),
   record: (pid: string, id: string, value: number) =>

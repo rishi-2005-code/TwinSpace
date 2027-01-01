@@ -69,3 +69,23 @@ def test_observation_delay_and_measurement_order(client, feed):
     history = client.get(uri + "/sensors").json()["pump"]["history"]
     assert [r["time"] for r in history] == [stamp - 20000, stamp + 2000]
     assert history[0]["received"] == stamp
+
+
+def test_query_single_channel_bounded_history(client, feed):
+    uri, url, headers, _ = feed
+    pid = uri.rsplit("/", 1)[1]
+    with store.connect(write=True) as db:
+        db.executemany(
+            "INSERT INTO readings(project,pin,time,value) VALUES (?,'pump',?,?)",
+            [(pid, n, n) for n in range(1000)],
+        )
+    assert client.post(url, json={"value": 1200}, headers=headers).is_success
+    assert len(client.get(uri + "/sensors").json()["pump"]["history"]) == 64
+    result = client.get(uri + "/sensors?full=true&sensor=pump").json()
+    assert set(result) == {"pump"}
+    history = result["pump"]["history"]
+    assert len(history) == 1000 and history[0]["value"] == 1 and history[-1]["value"] == 1200
+    assert history[0]["source"] == "unknown"
+    assert client.get(uri + "/sensors?sensor=other").status_code == 404
+    client.cookies.clear()
+    assert client.get(uri + "/sensors?sensor=pump").status_code == 401
