@@ -135,3 +135,23 @@ test("each avatar fits the doorway and stays grounded through an entire stride",
   }
   parts.dispose()
 })
+
+test("flooring, signage and glazing generate real, reusable texture maps offline", async () => {
+  const { Parts } = await import("../src/walk/pieces.ts")
+  const { sign, floor } = await import("../src/walk/surfaces.ts")
+  const { glazing, skyline } = await import("../src/walk/daylight.ts")
+  const { createCanvas } = await import("@napi-rs/canvas")
+  const { Group } = await import("three")
+  const parts = new Parts(),
+    group = new Group()
+  parts.canvas = createCanvas
+  glazing(parts, group, 4, 2.3)
+  const map = skyline(parts).map
+  assert.equal(map.image.width, 1280)
+  const sheet = floor(parts, group, 0, 0, 8, 8, "oak")
+  assert.equal(sheet.material.map.image.width, 1024)
+  assert.equal(sign(parts, "Lobby"), sign(parts, "Lobby"))
+  assert.equal(parts.textures.size, 3)
+  assert(group.children.length > 10)
+  parts.dispose()
+})

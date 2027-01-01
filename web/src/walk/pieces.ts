@@ -6,6 +6,7 @@ export type Finish = string | T.Material
 // Geometry and materials belong to the walk session. Meshes may share them,
 // including the moving parts of the character and repeated building details.
 export class Parts {
+  canvas: (w: number, h: number) => HTMLCanvasElement = () => document.createElement("canvas")
   readonly boxShape = new T.BoxGeometry()
   readonly roundShape = new T.SphereGeometry(1, 16, 12)
   readonly tubeShape = new T.CylinderGeometry(1, 1, 1, 20)

@@ -11,7 +11,7 @@ export const seed = (start: number) => {
 }
 export function painted(p: Parts, key: string, w: number, h: number, draw: Paint, lit = false) {
   return p.ink("map:" + key, () => {
-    const canvas = document.createElement("canvas")
+    const canvas = p.canvas(w, h)
     canvas.width = w
     canvas.height = h
     const ctx = canvas.getContext("2d")!
