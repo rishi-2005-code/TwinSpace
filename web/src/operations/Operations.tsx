@@ -20,6 +20,7 @@ import {
   Search,
   Sheet,
   TriangleAlert,
+  Upload,
   Users,
   Wrench,
 } from "lucide-react"
@@ -48,6 +49,7 @@ import {
 } from "./records"
 import { downloadCAD, downloadCSV, downloadReport, type TableId, tables } from "./reports"
 import { schedule, saveCalendar } from "./calendar"
+import { RegisterImport } from "./RegisterImport"
 import { ScaleCheck } from "./ScaleCheck"
 import { CapturePanel } from "./CapturePanel"
 import { OrderEditor, type WorkDraft } from "./OrderEditor"
@@ -150,6 +152,7 @@ export function Operations(props: Props) {
       ? (summary(twin, sensors).orders.find(({ order }) => order.id === props.initial?.orderId) ?? null)
       : null,
   )
+  const [importing, setImporting] = useState(false)
   const [busy, setBusy] = useState(false)
   const readOnly = twin.role === "viewer"
   const { assets, orders, devices, open, overdue, alerts } = summary(twin, sensors)
@@ -287,7 +290,20 @@ export function Operations(props: Props) {
           automatically.
         </p>
       )}
-      {trend ? (
+      {importing && !readOnly ? (
+        <RegisterImport
+          twin={twin}
+          save={props.save}
+          done={(message) => {
+            setImporting(false)
+            show("assets")
+            notify(message)
+          }}
+          back={() => setImporting(false)}
+          busy={busy}
+          lock={setBusy}
+        />
+      ) : trend ? (
         <SensorTrend
           twin={twin}
           pin={trend}
@@ -363,6 +379,12 @@ export function Operations(props: Props) {
                     <option key={x}>{x}</option>
                   ))}
                 </select>
+                {!readOnly && (
+                  <button className="secondary" onClick={() => setImporting(true)}>
+                    <Upload />
+                    Import
+                  </button>
+                )}
                 {link("assets", "CSV")}
                 {!readOnly && (
                   <button className="primary" onClick={() => add()}>

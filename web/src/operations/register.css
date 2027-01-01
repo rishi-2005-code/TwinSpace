@@ -1,0 +1,87 @@
+.registerReview h3 {
+  margin: 15px 0 0;
+  font-size: 18px;
+}
+.registerReview p,
+.registerRows small {
+  color: #65647d;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.registerReview p {
+  margin: 8px 0 16px;
+}
+.registerStats,
+.registerReview .rowActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.registerStats {
+  padding: 13px 15px;
+  background: #f6f4fe;
+  font-size: 13px;
+  gap: 14px;
+  border-radius: 11px;
+  margin: 14px 0;
+}
+.registerStats svg {
+  color: var(--violet);
+  width: 18px;
+}
+.registerIssues {
+  background: #fff4ea;
+  color: #913712;
+  border-radius: 12px;
+  max-height: 150px;
+  overflow: auto;
+  padding: 12px;
+  font-size: 13px;
+}
+.registerIssues p {
+  color: inherit;
+  margin: 4px 0;
+}
+.registerRows {
+  max-height: min(360px, 38vh);
+  overflow: auto;
+}
+.registerRows article {
+  padding: 11px 5px;
+  border-bottom: 1px solid #e7e5ef;
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) minmax(110px, 3fr) 115px;
+  font-size: 13px;
+  gap: 12px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.registerRows small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.registerRows strong {
+  text-transform: capitalize;
+  text-align: right;
+  font-size: 12px;
+  color: #717185;
+}
+.registerRows .update {
+  color: #8c521b;
+}
+.registerRows .create {
+  color: #10705e;
+}
+@media (max-width: 560px) {
+  .registerRows article {
+    grid-template-columns: 1fr 1.7fr;
+    gap: 8px;
+  }
+  .registerRows strong {
+    grid-column: 1/-1;
+    text-align: left;
+  }
+}
