@@ -54,7 +54,10 @@ import { OrderEditor, type WorkDraft } from "./OrderEditor"
 import { SensorTrend } from "./SensorTrend"
 import { TeamPanel } from "./TeamPanel"
 
+import type { Target } from "./portfolio"
+
 interface Props {
+  initial?: Target
   twin: Twin
   sensors: Sensors
   sensorIssue: boolean
@@ -138,11 +141,15 @@ function Empty({
 
 export function Operations(props: Props) {
   const { twin, sensors, close, notify, add, edit, focus } = props
-  const [view, setView] = useState<View>("assets")
-  const [query, setQuery] = useState("")
-  const [filter, setFilter] = useState("")
+  const [view, setView] = useState<View>(props.initial?.view ?? "assets")
+  const [query, setQuery] = useState(props.initial?.query ?? "")
+  const [filter, setFilter] = useState(props.initial?.filter ?? "")
   const [trend, setTrend] = useState<Pin | null>(null)
-  const [draft, setDraft] = useState<WorkDraft | null>(null)
+  const [draft, setDraft] = useState<WorkDraft | null>(() =>
+    props.initial?.orderId
+      ? (summary(twin, sensors).orders.find(({ order }) => order.id === props.initial?.orderId) ?? null)
+      : null,
+  )
   const [busy, setBusy] = useState(false)
   const readOnly = twin.role === "viewer"
   const { assets, orders, devices, open, overdue, alerts } = summary(twin, sensors)

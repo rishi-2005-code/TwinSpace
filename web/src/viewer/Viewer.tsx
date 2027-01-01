@@ -56,11 +56,12 @@ import { PanelContent, type Panel } from "./Panels"
 import { AreaDialog } from "../operations/AreaDialog"
 import { polygon, corners, measureText } from "../operations/geometry"
 import { newAsset, isLate, isStale } from "../operations/records"
+import type { Target } from "../operations/portfolio"
 import { Operations } from "../operations/Operations"
 import { World } from "./World"
 
 export interface ViewerHandle {
-  operations: () => void
+  operations: (to?: Target) => void
   snapshot: () => Promise<Blob>
 }
 interface Props {
@@ -191,7 +192,7 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
   const [selected, setSelected] = useState<Mark | null>(null)
   const [start, setStart] = useState<Vec | null>(null)
   const [outline, setOutline] = useState<Vec[]>([])
-  const [ops, setOps] = useState(false)
+  const [ops, setOps] = useState<boolean | Target>(false)
   const [placingSensor, setPlacingSensor] = useState(false)
   const [placingAsset, setPlacingAsset] = useState(false)
   const [highlight, setHighlight] = useState("")
@@ -373,9 +374,9 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
   useImperativeHandle(
     ref,
     () => ({
-      operations: () => {
+      operations: (to?: Target) => {
         activate("orbit")
-        setOps(true)
+        setOps(to ?? true)
       },
       snapshot: async () => {
         if (!ready || !world.current) throw new Error("Wait for the model to load.")
@@ -850,6 +851,7 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
       )}
       {ops && (
         <Operations
+          initial={typeof ops === "object" ? ops : undefined}
           sensorIssue={sensorIssue}
           twin={twin}
           sensors={sensors}

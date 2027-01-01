@@ -44,6 +44,7 @@ import {
 } from "./dialogs"
 import { Icon, Spin, useDismiss } from "./ui"
 import { UploadBox, UploadDialog, type Draft } from "./Upload"
+import type { Target } from "./operations/portfolio"
 import type { ViewerHandle } from "./viewer/Viewer"
 
 const Viewer = lazy(() => import("./viewer/Viewer"))
@@ -81,6 +82,7 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(false)
   const [dragging, setDragging] = useState(false)
   const viewer = useRef<ViewerHandle>(null)
+  const pending = useRef<{ id: string; target: Target } | null>(null)
   const workspaceSearch = useRef<() => void>(() => {})
   const timer = useRef(0)
   const all = [...(data?.projects ?? []), ...demos]
@@ -92,7 +94,8 @@ export default function App() {
     setMessage(msg)
     timer.current = window.setTimeout(() => setMessage(""), 3800)
   }, [])
-  const select = (p: Twin) => {
+  const select = (p: Twin, target?: Target) => {
+    pending.current = target ? { id: p.id, target } : null
     setSelected(p.id)
     history.replaceState(null, "", "#" + p.id)
     setSidebar(false)
@@ -435,7 +438,14 @@ export default function App() {
             <Viewer
               key={active.id}
               twin={active}
-              ref={viewer}
+              ref={(handle) => {
+                viewer.current = handle
+                if (handle && pending.current?.id === active.id) {
+                  const { target } = pending.current
+                  pending.current = null
+                  handle.operations(target)
+                }
+              }}
               onSave={(studio) => save(active, { studio })}
               rebuild={() => rebuild(active)}
               rename={() => setDialog({ action: "rename", twin: active })}
