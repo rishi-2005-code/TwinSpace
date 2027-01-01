@@ -18,7 +18,7 @@ import {
 } from "lucide-react"
 import { onDevice } from "./browser/urls"
 import { exactCopies, type Item } from "./capture/files"
-import { photoConcern } from "./operations/coverage"
+import { usePreviews, type Preview } from "./capture/previews"
 import { upload } from "./api"
 import { categories, niceError, picture, type Category, type Twin } from "./types"
 import { ErrorLine, Icon, Modal, Spin } from "./ui"
@@ -91,48 +91,18 @@ export function UploadBox({ onFiles, guide }: { onFiles: (files: File[]) => void
   )
 }
 
-// Reuse the decoded thumbnail source. A warning must never prevent an upload.
-function checkPhoto(img: HTMLImageElement) {
-  try {
-    const factor = Math.min(1, 360 / Math.max(img.naturalWidth, img.naturalHeight))
-    const canvas = document.createElement("canvas")
-    const w = (canvas.width = Math.max(1, Math.round(img.naturalWidth * factor)))
-    const h = (canvas.height = Math.max(1, Math.round(img.naturalHeight * factor)))
-    const ctx = canvas.getContext("2d")
-    if (!ctx || Math.min(w, h) < 8) return ""
-    ctx.drawImage(img, 0, 0, w, h)
-    return photoConcern(ctx.getImageData(0, 0, w, h).data, w, h)
-  } catch {
-    return ""
-  }
-}
 function Thumb({
-  file,
+  preview,
   index,
   remove,
   first,
-  issue,
-  checked,
 }: {
-  issue: string | undefined
-  checked: (warning: string) => void
-  file: File | string
+  preview?: Preview
   index: number
   remove: () => void
   first: () => void
 }) {
-  const [url, setUrl] = useState("")
-  const [broken, setBroken] = useState(false)
-  useEffect(() => {
-    setBroken(false)
-    if (typeof file === "string") {
-      setUrl(file)
-      return
-    }
-    const u = URL.createObjectURL(file)
-    setUrl(u)
-    return () => URL.revokeObjectURL(u)
-  }, [file])
+  const issue = preview?.issue
   return (
     <div className="uploadThumb">
       <button
@@ -142,19 +112,12 @@ function Thumb({
         aria-label={"Make photo " + (index + 1) + " first"}
         onClick={first}
       >
-        {broken ? (
-          <FileImage />
-        ) : url ? (
-          <img
-            src={url}
-            onLoad={(e) => {
-              if (issue === undefined) checked(checkPhoto(e.currentTarget))
-            }}
-            onError={() => setBroken(true)}
-            alt={"Photo " + (index + 1)}
-          />
-        ) : (
+        {!preview ? (
           <Spin />
+        ) : preview.url ? (
+          <img src={preview.url} alt={"Photo " + (index + 1)} />
+        ) : (
+          <FileImage />
         )}
         <span>{index + 1}</span>
       </button>
@@ -199,7 +162,6 @@ export function UploadDialog({ draft, close, created, number, restore }: Props) 
     })
     return () => controller.abort()
   }, [items])
-  const [warnings, setWarnings] = useState<Record<number, string>>({})
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
   const [progress, setProgress] = useState<number | null>(null)
@@ -209,6 +171,7 @@ export function UploadDialog({ draft, close, created, number, restore }: Props) 
   const camera = useRef<HTMLInputElement>(null)
   const abort = useRef<AbortController | null>(null)
   const busy = loading || progress !== null
+  const previews = usePreviews(items, busy)
 
   function add(files: File[]) {
     setError("")
@@ -273,7 +236,7 @@ export function UploadDialog({ draft, close, created, number, restore }: Props) 
   const size = items.reduce((sum, i) => sum + (i.file instanceof File ? i.file.size : 0), 0)
   const count = items.length
   const flagged = items.flatMap((item, i) =>
-    warnings[item.id] ? ["Photo " + (i + 1) + " · " + warnings[item.id]] : [],
+    previews[item.id]?.issue ? ["Photo " + (i + 1) + " · " + previews[item.id].issue] : [],
   )
   const tooBig = size > 512 * mb
   const build = async () => {
@@ -413,12 +376,8 @@ export function UploadDialog({ draft, close, created, number, restore }: Props) 
                 {items.map((item, i) => (
                   <Thumb
                     key={item.id}
-                    file={item.file}
+                    preview={previews[item.id]}
                     index={i}
-                    issue={warnings[item.id]}
-                    checked={(issue) => {
-                      if (issue) setWarnings((prev) => ({ ...prev, [item.id]: issue }))
-                    }}
                     remove={() => {
                       setItems((prev) => prev.filter((x) => x.id !== item.id))
                       setError("")
