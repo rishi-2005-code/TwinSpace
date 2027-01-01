@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react"
 import { onDevice } from "./browser/urls"
+import { exactCopies, type Item } from "./capture/files"
 import { photoConcern } from "./operations/coverage"
 import { upload } from "./api"
 import { categories, niceError, picture, type Category, type Twin } from "./types"
@@ -169,7 +170,6 @@ function Thumb({
   )
 }
 
-type Item = { id: number; file: File | string; retained?: number }
 interface Props {
   restore: () => void
   draft: Draft
@@ -190,6 +190,15 @@ export function UploadDialog({ draft, close, created, number, restore }: Props) 
   const [items, setItems] = useState<Item[]>(
     () => source?.photos.map((p) => ({ id: p.id, retained: p.id, file: picture(source, p.id) })) ?? [],
   )
+  const [copies, setCopies] = useState(new Map<number, number>())
+  useEffect(() => {
+    const controller = new AbortController()
+    setCopies(new Map())
+    void exactCopies(items, controller.signal).then((result) => {
+      if (!controller.signal.aborted) setCopies(result)
+    })
+    return () => controller.abort()
+  }, [items])
   const [warnings, setWarnings] = useState<Record<number, string>>({})
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
@@ -203,9 +212,6 @@ export function UploadDialog({ draft, close, created, number, restore }: Props) 
 
   function add(files: File[]) {
     setError("")
-    const picked = new Set<string>()
-    const signature = (f: File) => f.name + "_" + f.size + "_" + f.lastModified
-    for (const i of items) if (i.file instanceof File) picked.add(signature(i.file))
     const incoming: Item[] = []
     for (const f of files) {
       if (
@@ -231,11 +237,6 @@ export function UploadDialog({ draft, close, created, number, restore }: Props) 
         setError("Use up to 80 photos per build. Extra files were skipped.")
         break
       }
-      if (picked.has(signature(f))) {
-        setError("Duplicate files were skipped.")
-        continue
-      }
-      picked.add(signature(f))
       incoming.push({ id: next.current++, file: f })
     }
     if (incoming.length) setItems((prev) => [...prev, ...incoming])
@@ -292,6 +293,12 @@ export function UploadDialog({ draft, close, created, number, restore }: Props) 
     setError("")
     abort.current = new AbortController()
     try {
+      const repeated = await exactCopies(items, abort.current.signal)
+      if (abort.current.signal.aborted) throw new Error("Cancelled.")
+      if (repeated.size) {
+        setCopies(repeated)
+        throw new Error("Remove exact copies before building. The first instance of each photo is kept.")
+      }
       created(await upload(form, setProgress, abort.current.signal))
     } catch (e) {
       setError(niceError(e))
@@ -451,6 +458,28 @@ export function UploadDialog({ draft, close, created, number, restore }: Props) 
               Take photo
             </button>
           </div>
+          {!!copies.size && (
+            <div className="photoReview" role="status">
+              <b>
+                {copies.size} exact {copies.size === 1 ? "copy" : "copies"} found
+              </b>
+              <p>
+                Photos{" "}
+                {[...copies.keys()].map((id) => items.findIndex((i) => i.id === id) + 1).join(", ")}{" "}
+                repeat earlier files. Keep the first of each.
+              </p>
+              <button
+                type="button"
+                className="textButton"
+                onClick={() => {
+                  setItems(items.filter((item) => !copies.has(item.id)))
+                  setError("")
+                }}
+              >
+                Remove exact copies
+              </button>
+            </div>
+          )}
           {flagged.length > 0 && (
             <details className="photoReview">
               <summary>

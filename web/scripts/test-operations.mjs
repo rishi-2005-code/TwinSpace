@@ -788,3 +788,18 @@ test("print routes keep the ordered names and section cut while CSV carries actu
   assert(page.includes("Inspection route") && page.includes(dockView.name))
   assert(!page.includes("Up vector"))
 })
+
+test("file comparison retains equally named different camera frames and flags exact bytes under another name", async () => {
+  const { exactCopies } = await import("../src/capture/files.ts")
+  const create = (id, text, name = "image.jpg") => ({
+    id,
+    file: new File([text], name, { lastModified: 100 }),
+  })
+  const a = create(1, "aaa"),
+    b = create(2, "abc"),
+    c = create(3, "aaa", "renamed.jpg")
+  assert.deepEqual([...(await exactCopies([a, b, c]))], [[3, 1]])
+  assert.deepEqual([...(await exactCopies([c, a, b]))], [[1, 3]])
+  assert.equal((await exactCopies([a, c], AbortSignal.abort())).size, 0)
+  assert.equal((await exactCopies([{ id: 0, file: "retained", retained: 0 }, a, b])).size, 0)
+})
