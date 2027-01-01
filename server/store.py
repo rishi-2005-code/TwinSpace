@@ -8,12 +8,12 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+from . import config
 from .config import DATA
 
 DATABASE = DATA / "studio.db"
 PROJECTS = DATA / "projects"
 COOKIE = "twinspace_session"
-LIFETIME = 90 * 24 * 60 * 60
 EMPTY = {"marks": [], "scale": None, "unit": "m"}
 
 
@@ -116,7 +116,10 @@ def start_session(db, owner: str, old: str | None):
     token = secrets.token_urlsafe(32)
     if old:
         db.execute("DELETE FROM sessions WHERE token=?", (digest(old),))
-    db.execute("INSERT INTO sessions VALUES (?,?,?)", (digest(token), owner, now() + 1000 * LIFETIME))
+    db.execute(
+        "INSERT INTO sessions VALUES (?,?,?)",
+        (digest(token), owner, now() + 1000 * config.SESSION_SECONDS),
+    )
     return token
 
 

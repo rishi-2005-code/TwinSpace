@@ -55,3 +55,18 @@ def test_restricted_builds_block_new_uploads_and_retries(client, monkeypatch):
     ).is_success
     assert client.post(base + "/retry").is_success
     assert create(client) != pid
+
+
+def test_session_age_and_cookie_policy(client, monkeypatch):
+    from server import store
+
+    client.cookies.clear()
+    monkeypatch.setattr(config, "SESSION_SECONDS", 3600)
+    monkeypatch.setattr(config, "SECURE_COOKIES", True)
+    now = store.now()
+    response = client.get("/api/workspace")
+    cookie = response.headers["set-cookie"].lower()
+    assert "max-age=3600" in cookie and "httponly" in cookie and "secure" in cookie
+    with store.connect() as db:
+        expires = db.execute("SELECT min(expires) FROM sessions").fetchone()[0]
+    assert now + 3600000 <= expires <= store.now() + 3600000

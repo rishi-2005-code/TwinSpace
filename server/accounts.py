@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from . import config
 from .config import MAX_PROJECTS
 from .schemas import Credentials
-from .store import COOKIE, LIFETIME, connect, digest, identity, now, public_project, start_session
+from .store import COOKIE, connect, digest, identity, now, public_project, start_session
 
 router = APIRouter(prefix="/api")
 hasher = PasswordHasher()
@@ -43,9 +43,9 @@ def login_cookie(request: Request, response: Response, db, owner_id: str):
         COOKIE,
         token,
         httponly=True,
-        secure=request.url.scheme == "https",
+        secure=config.SECURE_COOKIES or request.url.scheme == "https",
         samesite="lax",
-        max_age=LIFETIME,
+        max_age=config.SESSION_SECONDS,
     )
 
 
