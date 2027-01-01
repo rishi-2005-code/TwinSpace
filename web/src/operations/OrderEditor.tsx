@@ -3,6 +3,7 @@ import { useState } from "react"
 import { ArrowLeft, ClipboardCheck, CheckCircle2, Play, CalendarClock } from "lucide-react"
 import { priorities, type AssetPin, type Order, type Studio, niceError } from "../types"
 import {
+  correctiveDraft,
   dayLabel,
   orderChange,
   newOrder,
@@ -13,10 +14,12 @@ import {
 } from "./records"
 import { ErrorLine, Spin } from "../ui"
 
+export type WorkDraft = { pin: AssetPin; order?: Order; title?: string; parent?: Order }
 type Props = {
+  open: (draft: WorkDraft) => void
   assets: AssetPin[]
   studio: Studio
-  initial: { pin: AssetPin; order?: Order; title?: string }
+  initial: WorkDraft
   readOnly: boolean
   save: (s: Studio) => Promise<void>
   back: () => void
@@ -24,13 +27,30 @@ type Props = {
   lock: (busy: boolean) => void
   busy: boolean
 }
-export function OrderEditor({ assets, studio, initial, readOnly, save, back, done, busy, lock }: Props) {
+export function OrderEditor({
+  open,
+  assets,
+  studio,
+  initial,
+  readOnly,
+  save,
+  back,
+  done,
+  busy,
+  lock,
+}: Props) {
   const [pinId, setPinId] = useState(initial.pin.id)
   const [order, setOrder] = useState(
-    () => initial.order ?? { ...newOrder(initial.pin), title: initial.title ?? "" },
+    () =>
+      initial.order ??
+      (initial.parent
+        ? correctiveDraft(initial.pin, initial.parent)
+        : { ...newOrder(initial.pin), title: initial.title ?? "" }),
   )
   const [error, setError] = useState("")
   const [closing, setClosing] = useState(false)
+  const previous = initial.pin.asset.orders.find((o) => o.id === order.followUpOf)
+  const next = initial.pin.asset.orders.find((o) => o.followUpOf === order.id)
   const patch = (value: Partial<Order>) => setOrder({ ...order, ...value })
   const closed = order.status === "closed"
   async function submit(action: "save" | "start" | "close") {
@@ -85,6 +105,28 @@ export function OrderEditor({ assets, studio, initial, readOnly, save, back, don
               ? "Work order"
               : "New work order"}
       </h3>
+      {previous && (
+        <div className="resolution">
+          <b>Follow-up to {previous.title}</b>
+          <p>{previous.resolution}</p>
+          {previous.checks
+            ?.filter((c) => c.state === "failed")
+            .map((c) => (
+              <p key={c.id}>
+                {c.label} — {c.note}
+              </p>
+            ))}
+          {locked && (
+            <button
+              className="textButton"
+              type="button"
+              onClick={() => open({ pin: initial.pin, order: previous })}
+            >
+              View original order
+            </button>
+          )}
+        </div>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -95,7 +137,7 @@ export function OrderEditor({ assets, studio, initial, readOnly, save, back, don
           <label>
             Asset
             <select
-              disabled={!!initial.order}
+              disabled={!!initial.order || !!order.followUpOf}
               value={pinId}
               onChange={(e) => {
                 const target = assets.find((p) => p.id === e.target.value)!
@@ -194,6 +236,34 @@ export function OrderEditor({ assets, studio, initial, readOnly, save, back, don
               {outcomes[order.result!]} · {new Date(order.finished!).toLocaleString()}
             </b>
             <p>{order.resolution}</p>
+          </div>
+        )}
+        {order.result === "attention" && closed && (next || !readOnly) && (
+          <div className="resolution">
+            {next ? (
+              <>
+                <b>
+                  {orderStates[next.status]} · {next.title}
+                </b>
+                <p>
+                  <button
+                    className="textButton"
+                    type="button"
+                    onClick={() => open({ pin: initial.pin, order: next })}
+                  >
+                    View corrective work
+                  </button>
+                </p>
+              </>
+            ) : (
+              <button
+                className="secondary"
+                type="button"
+                onClick={() => open({ pin: initial.pin, parent: order })}
+              >
+                Create corrective order
+              </button>
+            )}
           </div>
         )}
         {closing && (

@@ -24,17 +24,7 @@ import {
 } from "lucide-react"
 import { api } from "../api"
 import { onDevice } from "../browser/urls"
-import {
-  niceError,
-  systems,
-  type AssetPin,
-  type Order,
-  type Pin,
-  type Pose,
-  type Sensors,
-  type Studio,
-  type Twin,
-} from "../types"
+import { niceError, systems, type Pin, type Pose, type Sensors, type Studio, type Twin } from "../types"
 import { Icon, Modal, Spin } from "../ui"
 import {
   inspectOrder,
@@ -49,7 +39,7 @@ import {
 import { downloadCAD, downloadCSV, downloadReport, type TableId, tables } from "./reports"
 import { ScaleCheck } from "./ScaleCheck"
 import { CapturePanel } from "./CapturePanel"
-import { OrderEditor } from "./OrderEditor"
+import { OrderEditor, type WorkDraft } from "./OrderEditor"
 import { SensorTrend } from "./SensorTrend"
 import { TeamPanel } from "./TeamPanel"
 
@@ -141,7 +131,7 @@ export function Operations(props: Props) {
   const [query, setQuery] = useState("")
   const [filter, setFilter] = useState("")
   const [trend, setTrend] = useState<Pin | null>(null)
-  const [draft, setDraft] = useState<{ pin: AssetPin; order?: Order; title?: string } | null>(null)
+  const [draft, setDraft] = useState<WorkDraft | null>(null)
   const [busy, setBusy] = useState(false)
   const readOnly = twin.role === "viewer"
   const { assets, orders, devices, open, overdue, alerts } = summary(twin, sensors)
@@ -300,6 +290,8 @@ export function Operations(props: Props) {
         />
       ) : draft ? (
         <OrderEditor
+          key={draft.order?.id ?? draft.parent?.id + "-draft"}
+          open={setDraft}
           initial={draft}
           assets={assets}
           studio={twin.studio}
