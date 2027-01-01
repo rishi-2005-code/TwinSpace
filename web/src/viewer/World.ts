@@ -262,6 +262,21 @@ export class World {
     }
   }
 
+  // Copy transforms while retaining the original materials even if the
+  // inspection viewport currently displays points, wireframe or a section.
+  walkSource() {
+    if (!this.mesh) return null
+    this.mesh.updateWorldMatrix(true, true)
+    const source = new T.Group()
+    for (const [part, material] of this.original) {
+      const clone = new T.Mesh(part.geometry, material)
+      clone.matrix.copy(part.matrixWorld)
+      clone.matrixAutoUpdate = false
+      source.add(clone)
+    }
+    return source
+  }
+
   private setDisplay() {
     if (!this.mesh) return
     const showPoints = this.mode === "points"

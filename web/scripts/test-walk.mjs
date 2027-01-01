@@ -304,3 +304,47 @@ test("metric scan contacts climb steps, block full walls and keep original mesh 
     }
   })
 })
+
+test("scan walking uses calibrated metres and aligns eye position with each recovered camera", async () => {
+  const { metrics, scan } = await import("../src/walk/scan.ts")
+  const T = await import("three")
+  const { Parts } = await import("../src/walk/pieces.ts")
+  const { createCanvas } = await import("@napi-rs/canvas")
+  const twin = {
+    category: "Industrial",
+    studio: { scale: 2, marks: [] },
+    result: {
+      bounds: [
+        [-1, -1, -1],
+        [1, 1, 1],
+      ],
+    },
+  }
+  const m = metrics(twin)
+  assert.deepEqual([...m.size], [4, 4, 4])
+  const pos = m.location({ position: [0.5, 0, 0.5], direction: [-1, 0, 0] })
+  assert(Math.abs(pos.y + 1.62 - 2) < 1e-6 && pos.yaw === Math.PI / 2)
+  const parts = new Parts(),
+    source = new T.Group()
+  parts.canvas = createCanvas
+  const cube = new T.Mesh(new T.BoxGeometry(2, 2, 2), new T.MeshBasicMaterial())
+  cube.material.clippingPlanes = [new T.Plane()]
+  let released = 0
+  cube.geometry.addEventListener("dispose", () => released++)
+  cube.material.addEventListener("dispose", () => released++)
+  source.add(cube)
+  const level = scan(parts, new T.Group(), source, twin)
+  const hit = level.hit(new T.Vector3(0, 1.2, 6), new T.Vector3(0, 0, -1), 10)
+  assert(Math.abs(hit.distance - 4) < 1e-5)
+  const test = spawn({ x: 0, z: 4, yaw: 0 })
+  for (let i = 0; i < 60; i++) step(test, { ...idle(), forward: 1 }, 0.05, level.move(false))
+  assert(Math.abs(test.z - 2.235) < 0.001)
+  for (let i = 0; i < 20; i++) step(test, { ...idle(), forward: 1, rise: 1 }, 0.05, level.move(true))
+  assert(test.z < 1 && test.y > 1.8)
+  level.dispose()
+  parts.dispose()
+  assert.equal(released, 0)
+  assert.equal(cube.material.clippingPlanes.length, 1)
+  cube.geometry.dispose()
+  cube.material.dispose()
+})
