@@ -207,13 +207,61 @@ class Area(Data):
         return self
 
 
+CameraUnit = Annotated[float, Field(ge=-1000, le=1000, allow_inf_nan=False)]
+ViewPoint = tuple[CameraUnit, CameraUnit, CameraUnit]
+
+
+class Orbit(Data):
+    position: ViewPoint
+    target: ViewPoint
+    up: Vec
+    fov: float = Field(ge=1, le=179, allow_inf_nan=False)
+    aspect: float = Field(ge=0.01, le=100, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def stable(self):
+        radius = dist(self.position, self.target)
+        up_length = dist(self.up, (0, 0, 0))
+        if not 0.17 <= radius <= 500 or not 0.99 <= up_length <= 1.01:
+            raise ValueError("Invalid camera distance or up vector")
+        axis = sum((a - b) * v for a, b, v in zip(self.position, self.target, self.up, strict=True))
+        if abs(axis) >= 0.9999999999999 * radius * up_length:
+            raise ValueError("Camera direction and up are parallel")
+        return self
+
+
+class Cut(Data):
+    axis: Literal["x", "y", "z"]
+    value: float = Field(ge=0, le=1, allow_inf_nan=False)
+    flipped: bool = Field(strict=True)
+
+
+class Visibility(Data):
+    pins: bool = Field(strict=True)
+    shadows: bool = Field(strict=True)
+    cameras: bool = Field(strict=True)
+    grid: bool = Field(strict=True)
+
+
+class SavedView(Data):
+    id: Id
+    name: Name
+    camera: Orbit
+    mode: Literal["model", "points", "wireframe"]
+    layers: Visibility
+    section: Cut | None
+
+
 class Studio(Data):
+    views: list[SavedView] = Field(default_factory=list, max_length=24)
     marks: list[Annotated[Pin | Distance | Area, Field(discriminator="kind")]] = Field(max_length=250)
     scale: float | None = Field(default=None, gt=0, le=1e7, allow_inf_nan=False)
     unit: Literal["m", "ft"] = "m"
 
     @model_validator(mode="after")
     def unique(self):
+        if len({v.id for v in self.views}) != len(self.views):
+            raise ValueError("Repeated view identifier")
         if len({mark.id for mark in self.marks}) != len(self.marks):
             raise ValueError("Repeated mark identifier")
         assets = [m.asset for m in self.marks if isinstance(m, Pin) and m.asset]
