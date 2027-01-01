@@ -2,12 +2,13 @@
 
 import argparse
 import getpass
+import json
 import secrets
 import sqlite3
 
 from pydantic import ValidationError
 
-from . import store
+from . import inventory, store
 from .accounts import hasher
 from .schemas import Credentials
 
@@ -57,9 +58,13 @@ def main(argv=None):
     create.add_argument("username")
     reset = commands.add_parser("reset-password", help="Set a new password and sign out all sessions")
     reset.add_argument("username")
+    commands.add_parser("check", help="Check the stopped installation and report its file inventory")
     args = parser.parse_args(argv)
     try:
-        if args.action == "create-user":
+        if args.action == "check":
+            with store.exclusive_installation():
+                print(json.dumps(inventory.inspect(store.DATA)))
+        elif args.action == "create-user":
             credentials = _credentials(args.username)
             store.initialize()
             provision(credentials)
@@ -67,7 +72,7 @@ def main(argv=None):
         elif args.action == "reset-password":
             reset_password(_credentials(args.username))
             print("Password changed and all sessions signed out.")
-    except (OSError, ValueError, sqlite3.Error) as exc:
+    except (OSError, ValueError, sqlite3.Error, RuntimeError) as exc:
         parser.error(str(exc))
 
 

@@ -49,3 +49,18 @@ def regular_file(root: Path, name: str):
     if not target.is_file() or target.stat().st_size == 0:
         raise ValueError(f"Missing or empty file at {name}")
     return target
+
+
+def inspect(root: Path):
+    """Run this with the server stopped for an unchanging set of project files."""
+    from contextlib import closing
+
+    database = regular_file(root, "studio.db")
+    with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
+        paths = check_database(db)
+        count = db.execute("SELECT count(*) FROM projects").fetchone()[0]
+        queued = db.execute(
+            "SELECT count(*) FROM projects WHERE status IN ('processing','queued')"
+        ).fetchone()[0]
+    total = sum(regular_file(root, name).stat().st_size for name in paths)
+    return {"projects": count, "unfinished": queued, "files": len(paths), "payload_bytes": total}

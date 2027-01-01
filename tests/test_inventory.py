@@ -27,3 +27,18 @@ def test_inventory_disallows_unexpected_paths(tmp_path):
     for path in ("../entry", "/etc/passwd", "alias", "work//data", "./entry"):
         with pytest.raises(ValueError):
             inventory.regular_file(tmp_path, path)
+
+
+def test_operator_inventory_omits_sensitive_fields(isolated, capsys):
+    import json
+
+    from server.manage import main
+
+    store.initialize()
+    main(["check"])
+    assert json.loads(capsys.readouterr().out) == {
+        "projects": 0,
+        "unfinished": 0,
+        "files": 0,
+        "payload_bytes": 0,
+    }
