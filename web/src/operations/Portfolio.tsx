@@ -1,9 +1,20 @@
 import { useMemo, useState } from "react"
 import { Boxes, ClipboardList, Clock3, ChevronRight, AlertTriangle, Search } from "lucide-react"
 import { Modal } from "../ui"
-import { priorities, type Twin } from "../types"
+import { saveCalendar } from "./calendar"
+import { csv } from "./reports"
+import { saveFile, priorities, type Twin } from "../types"
 import { dayLabel, isoDay } from "./records"
-import { portfolio, assignments, within, buckets, type Selection, type Target } from "./portfolio"
+import {
+  assetExport,
+  workExport,
+  portfolio,
+  assignments,
+  within,
+  buckets,
+  type Selection,
+  type Target,
+} from "./portfolio"
 import "./portfolio.css"
 
 type View = "work" | "equipment" | "late" | "findings"
@@ -254,6 +265,33 @@ export function Portfolio({ twins, open, close }: Props) {
       {view === "findings" && (
         <p className="helper">Closed orders marked for follow-up without a linked corrective order.</p>
       )}
+      <div className="portfolioExport">
+        <span role="status">
+          {count} matching {count === 1 ? "record" : "records"}
+        </span>
+        <button
+          className="textButton"
+          disabled={!count}
+          onClick={() => {
+            const data = view === "equipment" ? assetExport(assets) : workExport(queue)
+            saveFile(
+              new Blob([csv(data)], { type: "text/csv;charset=utf-8" }),
+              "TwinSpace-" + (samples ? "sample-" : "") + view + ".csv",
+            )
+          }}
+        >
+          Export CSV
+        </button>
+        {(view === "work" || view === "late") && (
+          <button
+            className="textButton"
+            disabled={!queue.length}
+            onClick={() => saveCalendar(queue, samples ? "TwinSpace-sample" : "TwinSpace-portfolio")}
+          >
+            Calendar · ICS
+          </button>
+        )}
+      </div>
       <div className="portfolioRows">
         {view === "equipment"
           ? assets.slice(0, limit).map(({ twin, pin }) => (

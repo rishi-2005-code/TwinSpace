@@ -67,3 +67,73 @@ export function assignments(jobs: Job[]) {
     (a, b) => b.late - a.late || b.total - a.total || a.name.localeCompare(b.name),
   )
 }
+
+export function workExport(rows: Appointment[]) {
+  return {
+    heading: "Portfolio work",
+    labels: [
+      "Data",
+      "Site",
+      "Site ID",
+      "Tag",
+      "Zone",
+      "Work required",
+      "Status",
+      "Priority",
+      "Assigned to",
+      "Due",
+      "Outcome",
+      "Resolution",
+      "Order ID",
+      "Follow-up of",
+    ],
+    rows: rows.map(({ twin, pin, order }) => [
+      twin.sample ? "sample" : "workspace",
+      twin.name,
+      twin.id,
+      pin.asset.tag,
+      pin.asset.zone,
+      order.title,
+      order.status,
+      order.priority,
+      order.assignee,
+      order.due,
+      order.result,
+      order.resolution,
+      order.id,
+      order.followUpOf,
+    ]),
+  }
+}
+
+export function assetExport(rows: Pick<Appointment, "pin" | "twin">[]) {
+  return {
+    heading: "Portfolio assets",
+    labels: [
+      "Data",
+      "Site",
+      "Site ID",
+      "Tag",
+      "Asset",
+      "Zone",
+      "System",
+      "Criticality",
+      "Responsible",
+      "Open orders",
+      "Pin ID",
+    ],
+    rows: rows.map(({ twin, pin }) => [
+      twin.sample ? "sample" : "workspace",
+      twin.name,
+      twin.id,
+      pin.asset.tag,
+      pin.label,
+      pin.asset.zone,
+      pin.asset.system,
+      pin.asset.criticality,
+      pin.asset.owner,
+      pin.asset.orders.filter((o) => o.status !== "closed").length,
+      pin.id,
+    ]),
+  }
+}

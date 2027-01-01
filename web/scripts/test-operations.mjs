@@ -549,3 +549,19 @@ test("assignment filters distinguish unassigned work, count workloads by due dat
   assert.deepEqual(stats[0], { name: "Sam", late: 1, today: 1, week: 0, later: 0, total: 2 })
   assert.equal(stats.length, 3)
 })
+
+test("portfolio handoff includes all matching rows across list pages and scopes project IDs", async () => {
+  const { assetExport, workExport, within } = await import("../src/operations/portfolio.ts")
+  const rows = Array.from({ length: 102 }, (_, i) => ({
+    twin: { ...model, sample: true, id: "p" + i, name: "@danger" },
+    pin: pump,
+    order: { ...newOrder(pump), assignee: i % 2 ? "West" : "East" },
+  }))
+  const selected = rows.filter((j) => within(j, { person: "East" }))
+  const table = workExport(selected)
+  assert.equal(table.rows.length, 51)
+  assert.deepEqual(table.rows.at(-1).slice(0, 4), ["sample", "@danger", "p100", pump.asset.tag])
+  assert(csv(table).includes("'@danger"))
+  assert(!csv(table).includes('"West"'))
+  assert.equal(assetExport(rows).rows.length, 102)
+})

@@ -149,3 +149,19 @@
 .workloads button:hover {
   box-shadow: 0 0 0 1px currentColor;
 }
+
+.portfolioExport {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #63617b;
+  margin: 12px 0;
+}
+.portfolioExport span {
+  margin-right: auto;
+}
+.portfolioExport .textButton {
+  font-size: 13px;
+}
