@@ -136,3 +136,5 @@ docker compose exec studio python -m server.manage reset-password building_ops
 ```
 
 For a native install run the same Python commands with the installation's environment and data path. Verify identity through your organization before resetting a password. Resetting revokes all sessions for that account. Projects and shared access remain intact. The operator must already have access to the deployment. No administrator endpoint is exposed over HTTP.
+
+See [Server health and disaster recovery](RECOVERY.md) for readiness, disk reserves, offline snapshots and restore drills.
