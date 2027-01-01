@@ -79,6 +79,21 @@ def describe_changes(row, change: Change) -> str:
         before = Studio.model_validate_json(row["studio"]).model_dump(mode="json")
         if change.studio.scale != before["scale"] or change.studio.unit != before["unit"]:
             edits.append("Changed scale or units")
+        prior_views = {v["id"]: v for v in before["views"]}
+        for view in change.studio.views:
+            old_view = prior_views.pop(view.id, None)
+            if old_view is None:
+                edits.append(f"Saved view · {view.name}")
+            elif view.model_dump(mode="json") != old_view:
+                edits.append(f"Updated view · {view.name}")
+        for removed in prior_views.values():
+            edits.append(f"Removed view · {removed['name']}")
+        if (
+            not prior_views
+            and [v["id"] for v in before["views"]] != [v.id for v in change.studio.views]
+            and {v["id"] for v in before["views"]} == {v.id for v in change.studio.views}
+        ):
+            edits.append("Reordered views")
         old = {m["id"]: m for m in before["marks"]}
         for mark in change.studio.marks:
             prior = old.pop(mark.id, None)
