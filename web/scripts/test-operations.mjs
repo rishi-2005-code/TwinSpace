@@ -634,3 +634,29 @@ test("register review validates tag identity, coordinates, permissions and prese
   assert.equal(reviewRegister(site, "Asset,Tag,Model XYZ\nFan,new,1 / -2 / 3").rows[0].action, "create")
   assert.equal(reviewRegister(site, "Tag,Model XYZ\nAHU-1,1/2/0").errors.length, 1)
 })
+
+test("register changes commit atomically only to the exact reviewed revision", async () => {
+  const { reviewRegister, applyRegister, totals } = await import("../src/operations/register.ts")
+  const site = { ...model, id: "live", status: "ready" }
+  const plan = reviewRegister(site, "Tag,Asset,Model XYZ\nAHU-1,Blower,\nV-9,Piping,0/0/0")
+  assert.deepEqual(totals(plan), { create: 1, update: 1, unchanged: 0, missing: 0 })
+  for (const changed of [
+    { revision: 3 },
+    { id: "other" },
+    { studio: { ...model.studio } },
+    { role: "viewer" },
+  ])
+    assert.throws(() => applyRegister({ ...site, ...changed }, plan))
+  const edits = applyRegister(site, plan)
+  assert.equal(edits.marks.length, 4)
+  assert.equal(edits.marks[0].label, "Blower")
+  assert.equal(edits.marks[0].id, pump.id)
+  assert.equal(edits.marks[1], line)
+  assert.equal(model.studio.marks[0].label, "Fan 4")
+  assert.doesNotThrow(() => projectData({ ...site, studio: edits }))
+  assert.throws(
+    () => applyRegister(site, reviewRegister(site, "Tag,Asset\nAHU-1,Blower\nAHU-1,New")),
+    /issue/,
+  )
+  assert.throws(() => applyRegister(site, reviewRegister(site, "Tag,Asset\nP-9,Vent")), /Locate/)
+})

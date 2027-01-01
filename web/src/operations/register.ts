@@ -132,3 +132,33 @@ export function reviewRegister(twin: Twin, source: string): RegisterPlan {
   }
   return { id: twin.id, revision: twin.revision, base: twin.studio, errors, rows }
 }
+
+export function totals(plan: RegisterPlan) {
+  const count = { create: 0, update: 0, unchanged: 0, missing: 0 }
+  for (const row of plan.rows) {
+    count[row.action]++
+    if (!row.at) count.missing++
+  }
+  return count
+}
+
+export function applyRegister(twin: Twin, plan: RegisterPlan): Studio {
+  if (twin.role === "viewer" || twin.status !== "ready") throw new Error("Editing is unavailable.")
+  if (twin.id !== plan.id || twin.revision !== plan.revision || twin.studio !== plan.base)
+    throw new Error("The twin changed since preview. Review the CSV again.")
+  if (plan.errors.length) throw new Error("Resolve every CSV issue before saving.")
+  const edits = new Map<string, AssetPin>(),
+    added: AssetPin[] = []
+  for (const row of plan.rows) {
+    if (row.action === "unchanged") continue
+    if (!row.at || row.at.length !== 3 || row.at.some((n) => !Number.isFinite(n) || Math.abs(n) > 100))
+      throw new Error("Locate every new asset on the model.")
+    const pin: AssetPin = { ...row.draft, a: row.at }
+    if (row.action === "create") added.push(pin)
+    else edits.set(pin.id, pin)
+  }
+  const marks = [...twin.studio.marks.map((m) => edits.get(m.id) ?? m), ...added]
+  if (marks.length > 250 || new Set(marks.map((m) => m.id)).size !== marks.length)
+    throw new Error("Review annotation capacity and identifiers.")
+  return { ...twin.studio, marks }
+}
