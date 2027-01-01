@@ -4,6 +4,7 @@ import {
   systems,
   distance,
   type Twin,
+  type SavedView,
   type Studio,
   type Mark,
   type Order,
@@ -151,9 +152,54 @@ function mark(raw: unknown): Mark {
     ...(m.asset != null ? { asset: equipment(m.asset) } : {}),
   }
 }
+function flag(value: unknown) {
+  check(typeof value === "boolean")
+  return value
+}
+export function savedView(raw: unknown): SavedView {
+  const v = dict(raw),
+    cam = dict(v.camera),
+    l = dict(v.layers),
+    cut = v.section === null ? null : dict(v.section)
+  const position = vec(cam.position, 1000),
+    target = vec(cam.target, 1000),
+    up = vec(cam.up, 1.01)
+  const radius = distance(position, target),
+    height = Math.hypot(...up)
+  const axis = position.reduce((sum, a, i) => sum + (a - target[i]) * up[i], 0)
+  check(
+    radius >= 0.17 &&
+      radius <= 500 &&
+      height >= 0.99 &&
+      height <= 1.01 &&
+      Math.abs(axis) < 0.9999999999999 * radius * height,
+    "Choose a less extreme camera angle.",
+  )
+  return {
+    id: id(v.id),
+    name: str(v.name, 80, true).trim(),
+    mode: choice(v.mode, ["model", "points", "wireframe"]),
+    section: cut
+      ? {
+          axis: choice(cut.axis, ["x", "y", "z"]),
+          value: num(cut.value, 0, 1),
+          flipped: flag(cut.flipped),
+        }
+      : null,
+    camera: { position, target, up, fov: num(cam.fov, 1, 179), aspect: num(cam.aspect, 0.01, 100) },
+    layers: {
+      grid: flag(l.grid),
+      shadows: flag(l.shadows),
+      pins: flag(l.pins),
+      cameras: flag(l.cameras),
+    },
+  }
+}
 function studio(raw: unknown): Studio {
   const s = dict(raw)
   const marks = list(s.marks, 250).map(mark)
+  const views = s.views === undefined ? [] : list(s.views, 24).map(savedView)
+  check(new Set(views.map((v) => v.id)).size === views.length)
   const tags = new Set<string>(),
     orders = new Set<string>()
   check(new Set(marks.map((m) => m.id)).size === marks.length)
@@ -168,6 +214,7 @@ function studio(raw: unknown): Studio {
       }
     }
   return {
+    views,
     marks,
     scale: s.scale === null ? null : num(s.scale, Number.MIN_VALUE, 1e7),
     unit: choice(s.unit, ["m", "ft"]),

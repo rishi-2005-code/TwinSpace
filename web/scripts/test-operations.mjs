@@ -692,3 +692,32 @@ test("spreadsheet-safe exports preserve leading apostrophes and multiline equipm
     assert.equal(plan.rows[0].action, "unchanged")
   }
 })
+const dockView = {
+  id: "dock",
+  name: "Loading dock",
+  mode: "model",
+  section: { axis: "x", value: 0.41, flipped: true },
+  layers: { grid: true, shadows: true, pins: true, cameras: false },
+  camera: { position: [2, 3, 5], target: [0, 0, 0], up: [0, 1, 0], fov: 25, aspect: 1.7 },
+}
+test("backups preserve a bounded inspection route and reject unusable saved views", () => {
+  const read = (views) => projectData({ ...model, studio: { ...model.studio, views } }).studio.views
+  assert.deepEqual(read(), [])
+  assert.deepEqual(read([dockView]), [dockView])
+  for (const invalid of [
+    [dockView, dockView],
+    Array(25).fill(dockView),
+    [{ ...dockView, id: "constructor" }],
+    [{ ...dockView, section: { ...dockView.section, value: -1 } }],
+    [{ ...dockView, layers: { ...dockView.layers, cameras: "yes" } }],
+  ])
+    assert.throws(() => read(invalid))
+  for (const camera of [
+    { position: [0, 0, 0] },
+    { position: [0, 2, 0] },
+    { up: [0, 0, 0] },
+    { aspect: -1 },
+    { fov: 180 },
+  ])
+    assert.throws(() => read([{ ...dockView, camera: { ...dockView.camera, ...camera } }]))
+})

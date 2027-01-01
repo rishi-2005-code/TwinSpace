@@ -93,7 +93,16 @@ export type Measurement = {
 }
 export type Area = { id: string; kind: "area"; label: string; a: Vec; points: Vec[] }
 export type Mark = Pin | Measurement | Area
-export type Studio = { marks: Mark[]; scale: number | null; unit: "m" | "ft" }
+export type Orbit = { position: Vec; target: Vec; up: Vec; fov: number; aspect: number }
+export type SavedView = {
+  id: string
+  name: string
+  camera: Orbit
+  section: Section | null
+  layers: Layers
+  mode: Mode
+}
+export type Studio = { views?: SavedView[]; marks: Mark[]; scale: number | null; unit: "m" | "ft" }
 export type Twin = {
   id: string
   name: string
