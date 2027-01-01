@@ -11,6 +11,7 @@ from argon2.exceptions import VerificationError
 from fastapi import APIRouter, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
+from . import config
 from .config import MAX_PROJECTS
 from .schemas import Credentials
 from .store import COOKIE, LIFETIME, connect, digest, identity, now, public_project, start_session
@@ -71,12 +72,18 @@ def workspace(request: Request, response: Response):
                WHERE p.owner=? OR m.member IS NOT NULL ORDER BY p.updated DESC""",
             (row["id"],) * 3,
         )
-        return {"username": row["username"], "projects": [public_project(p) for p in rows]}
+        return {
+            "username": row["username"],
+            "projects": [public_project(p) for p in rows],
+            "policy": {"registration": config.ALLOW_REGISTRATION},
+        }
 
 
 @router.post("/account/{action}")
 async def account(action: str, credentials: Credentials, request: Request, response: Response):
     limit(request)
+    if action == "register" and not config.ALLOW_REGISTRATION:
+        raise HTTPException(403, "Registration is closed. Ask your site administrator for an account.")
     with connect() as db:
         current = identity(db, request.cookies.get(COOKIE))
         target = db.execute("SELECT * FROM owners WHERE username=?", (credentials.username,)).fetchone()

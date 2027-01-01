@@ -15,3 +15,25 @@ def test_integer_limits(monkeypatch):
         monkeypatch.setenv(name, bad)
         with pytest.raises(ValueError, match=name):
             config.integer(name, 1, maximum=9)
+
+
+def test_closed_registration_preserves_login(client, monkeypatch):
+    credentials = {"username": "PlantManager", "password": "Test-user-account"}
+    assert client.post("/api/account/register", json=credentials).is_success
+    client.post("/api/logout")
+    monkeypatch.setattr(config, "ALLOW_REGISTRATION", False)
+    assert client.get("/api/workspace").json()["policy"]["registration"] is False
+    assert (
+        client.post("/api/account/register", json={**credentials, "username": "NewUser"}).status_code
+        == 403
+    )
+    assert client.post("/api/account/login", json=credentials).is_success
+
+
+def test_boolean_flags(monkeypatch):
+    for raw, valid in [("TRUE", True), ("1", True), (" 0 ", False), ("false", False)]:
+        monkeypatch.setenv("TEST_FLAG", raw)
+        assert config.flag("TEST_FLAG", not valid) == valid
+    monkeypatch.setenv("TEST_FLAG", "invalid")
+    with pytest.raises(ValueError, match="TEST_FLAG"):
+        config.flag("TEST_FLAG", True)

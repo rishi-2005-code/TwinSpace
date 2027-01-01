@@ -20,6 +20,14 @@ def integer(name: str, default: int, minimum: int = 1, maximum: int = 2**31 - 1)
     return int(raw)
 
 
+def flag(name: str, default: bool) -> bool:
+    raw = os.getenv(name, "1" if default else "0").strip().lower()
+    if raw not in ("1", "0", "true", "false"):
+        raise ValueError(f"{name} must be 1, 0, true or false")
+    return raw in ("1", "true")
+
+
+ALLOW_REGISTRATION = flag("TWINSPACE_ALLOW_REGISTRATION", True)
 MAX_JOBS = integer("TWINSPACE_QUEUE_LIMIT", 16)
 MAX_PROJECTS = integer("TWINSPACE_PROJECT_LIMIT", 30)
 MAX_JOB_SECONDS = integer("TWINSPACE_JOB_TIMEOUT", 3600)
