@@ -734,3 +734,23 @@ test("saved field of view fits a narrow phone and returns to the same desktop fr
   assert(Math.abs(fittedFov(lens, 2) - lens.fov) < 1e-10)
   assert.equal(fittedFov({ fov: 178, aspect: 10 }, 0.1), 179)
 })
+
+test("inspection routes preserve marks and stable view identifiers across editing and ordering", async () => {
+  const { changeViews } = await import("../src/viewer/views.ts")
+  const first = changeViews(model.studio, { action: "create", view: dockView })
+  const two = changeViews(first, { action: "create", view: { ...dockView, id: "fan", name: "Vent" } })
+  const renamed = changeViews(two, { action: "rename", id: "fan", name: "  Fan  " })
+  const moved = changeViews(renamed, { action: "move", id: "fan", delta: -1 })
+  assert.deepEqual(
+    moved.views.map((v) => v.name),
+    ["Fan", "Loading dock"],
+  )
+  assert.equal(changeViews(moved, { action: "remove", id: "dock" }).views[0].id, "fan")
+  assert.equal(moved.marks, model.studio.marks)
+  assert.equal(first.views.length, 1)
+  assert.throws(
+    () => changeViews(first, { action: "create", view: { ...dockView, id: "other" } }),
+    /another view name/,
+  )
+  assert.throws(() => changeViews(first, { action: "remove", id: "stale" }), /no longer/)
+})
