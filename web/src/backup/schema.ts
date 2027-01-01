@@ -219,6 +219,7 @@ export function histories(raw: unknown, studio: Studio): Sensors {
       const r = dict(sample)
       return {
         time: time(r.time),
+        ...(r.received === undefined ? {} : { received: time(r.received) }),
         value: num(r.value),
         ...(r.source === undefined ? {} : { source: choice(r.source, ["manual", "device", "unknown"]) }),
       }

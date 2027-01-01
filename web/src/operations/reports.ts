@@ -77,7 +77,7 @@ export function tables(twin: Twin, sensors: Sensors) {
   }
   const history: Table = {
     heading: "Readings",
-    labels: ["Tag", "Sensor", "Time UTC", "Value", "Unit", "Source"],
+    labels: ["Tag", "Sensor", "Observation UTC", "Value", "Unit", "Source", "Received UTC", "Delay (s)"],
     rows: devices.flatMap((p) =>
       (sensors[p.id]?.history ?? []).map((r) => [
         p.asset?.tag,
@@ -86,6 +86,8 @@ export function tables(twin: Twin, sensors: Sensors) {
         r.value,
         p.unit,
         r.source ?? "unknown",
+        stamp(r.received),
+        r.received == null ? null : (r.received - r.time) / 1000,
       ]),
     ),
   }

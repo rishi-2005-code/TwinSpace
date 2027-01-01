@@ -276,3 +276,11 @@ test("scale checks compare known distances and fit a single metric scale", async
   assert.equal(comparison(marks[1], 2).difference, 0.5)
   assert.equal(scaleCheck(model.studio).fit, null)
 })
+
+test("sensor transport latency survives a portable archive and history export", () => {
+  const delayed = { time: 1700000000000, received: 1700000001000, value: 21, source: "device" }
+  const sensors = histories({ hvac: { connected: true, history: [delayed] } }, model.studio)
+  assert.deepEqual(sensors.hvac.history[0], delayed)
+  assert.equal(tables(model, sensors).history.rows[0].at(-1), 1)
+  assert.equal(sensors.hvac.connected, false)
+})
