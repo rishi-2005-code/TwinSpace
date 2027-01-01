@@ -227,11 +227,13 @@ export function SensorTrend({ twin, pin, recent, back, inspect, locate, investig
               </strong>
               <span>{local(point.time)}</span>
               <span>
-                {point.source === "manual"
-                  ? "Manual entry"
-                  : point.source === "device"
-                    ? "Device"
-                    : "Source unknown"}
+                {twin.sample
+                  ? "Illustrative"
+                  : point.source === "manual"
+                    ? "Manual entry"
+                    : point.source === "device"
+                      ? "Device"
+                      : "Source unknown"}
               </span>
               {point.received !== undefined && point.received !== point.time && (
                 <span>{formatValue((point.received - point.time) / 1000)} s delay</span>

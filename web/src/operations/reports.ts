@@ -85,7 +85,7 @@ export function tables(twin: Twin, sensors: Sensors) {
         stamp(r.time),
         r.value,
         p.unit,
-        r.source ?? "unknown",
+        twin.sample ? "illustrative" : (r.source ?? "unknown"),
         stamp(r.received),
         r.received == null ? null : (r.received - r.time) / 1000,
       ]),

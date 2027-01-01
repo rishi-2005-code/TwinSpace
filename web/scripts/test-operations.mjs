@@ -333,3 +333,17 @@ test("event log records the breached limits and UTC observations, including samp
   assert.equal(out.rows[1].at(-2), "yes")
   assert.equal(out.rows[1][3], pump.high)
 })
+
+test("Northline exercise includes two events, one unobserved interval and no connection", async () => {
+  const { examples, exampleSensors } = await import("../src/samples.ts")
+  const { analyze } = await import("../src/operations/trends.ts")
+  const site = examples.find((t) => t.id === "foundry")
+  const pin = site.studio.marks.find((p) => p.state === "sensor")
+  const readings = exampleSensors()
+  const demo = readings[pin.id]
+  assert(!demo.connected)
+  const result = analyze(pin, demo.history)
+  assert.equal(result.gaps, 1)
+  assert.equal(result.episodes.length, 2)
+  assert(tables(site, readings).history.rows.every((row) => row.includes("illustrative")))
+})

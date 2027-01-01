@@ -7,6 +7,8 @@ const src = pathToFileURL(resolvePath(import.meta.dirname, "../src") + "/").href
 registerHooks({
   resolve(id, context, next) {
     if (context.parentURL?.startsWith(src) && id.startsWith(".") && !extname(id)) id += ".ts"
+    if (id.endsWith(".json") && context.parentURL?.startsWith(src))
+      return { ...next(id, context), importAttributes: { type: "json" } }
     return next(id, context)
   },
   load(url, context, next) {

@@ -122,7 +122,7 @@ function Monitor({ twin, pin, sensors, refresh }: MonitorProps) {
           Outside the range set for this pin
         </p>
       )}
-      {twin.role !== "viewer" && (
+      {!twin.sample && twin.role !== "viewer" && (
         <form
           className="inlineForm"
           onSubmit={(e) => {
@@ -147,7 +147,7 @@ function Monitor({ twin, pin, sensors, refresh }: MonitorProps) {
           </button>
         </form>
       )}
-      {!onDevice && (!twin.role || twin.role === "owner") && (
+      {!twin.sample && !onDevice && (!twin.role || twin.role === "owner") && (
         <div className="tokenArea">
           <button
             type="button"
@@ -427,7 +427,7 @@ function PinFields({ pin, sample, update }: { pin: Pin; sample: boolean; update:
             <option value="info">Note</option>
             <option value="check">Needs inspection</option>
             <option value="done">Resolved</option>
-            {!sample && <option value="sensor">Sensor</option>}
+            {(!sample || sensor) && <option value="sensor">Sensor</option>}
           </select>
         </label>
         {sensor && (
@@ -500,7 +500,7 @@ function PinFields({ pin, sample, update }: { pin: Pin; sample: boolean; update:
       <AssetFields pin={pin} update={update} />
       {sample && (
         <p className="helper">
-          Sample edits are saved in this browser.{" "}
+          {sensor ? "Illustrative readings. " : ""}Sample edits are saved in this browser.{" "}
           {onDevice
             ? "Create your own twin to record sensor readings."
             : "Sensor connections are available on your own twins."}

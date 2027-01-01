@@ -517,7 +517,12 @@ export function Operations(props: Props) {
                         <button className="recordName" onClick={() => edit(p)}>
                           <b>{p.label}</b>
                           <small>
-                            {tag(p)} · {sensors[p.id]?.connected ? "Device key" : "Manual"}
+                            {tag(p)} ·{" "}
+                            {twin.sample
+                              ? "Illustrative"
+                              : sensors[p.id]?.connected
+                                ? "Device key"
+                                : "Manual"}
                           </small>
                         </button>
                         <div>

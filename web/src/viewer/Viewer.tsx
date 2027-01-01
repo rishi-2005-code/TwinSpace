@@ -32,6 +32,7 @@ import {
   TriangleRight,
   X,
 } from "lucide-react"
+import { exampleSensors } from "../samples"
 import { api } from "../api"
 import {
   distance,
@@ -196,7 +197,9 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
   const [highlight, setHighlight] = useState("")
   const readOnly = twin.role === "viewer"
   const [expanded, setExpanded] = useState(false)
-  const [sensors, setSensors] = useState<Sensors>({})
+  const [sensors, setSensors] = useState<Sensors>(() =>
+    twin.sample && twin.id === "foundry" ? exampleSensors() : {},
+  )
   const scope = useRef<HTMLElement>(null)
   const overlay = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)

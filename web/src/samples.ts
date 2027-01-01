@@ -1,6 +1,6 @@
 import { addDays, isoDay } from "./operations/records"
 import data from "./samples.json"
-import type { Category, Pin, Twin, Vec } from "./types"
+import type { Category, Pin, Twin, Vec, Sensors } from "./types"
 
 const scenes: [keyof typeof data, string, Category, [Vec, string, string][]][] = [
   [
@@ -51,6 +51,7 @@ export const examples: Twin[] = scenes.map(([id, name, category, annotations]) =
     high: null,
   }))
   if (id === "foundry") {
+    marks[1] = { ...marks[1], state: "sensor", unit: "°C", low: 16, high: 29, staleMinutes: 30 }
     const today = isoDay()
     const units = [
       ["ENT-01", "Structure", "Office wing", "Site team", "normal", "Check entry hardware", 7],
@@ -111,3 +112,24 @@ export const examples: Twin[] = scenes.map(([id, name, category, annotations]) =
     },
   }
 })
+
+// The teaching dataset is created once on page load. It is never sent to a sensor endpoint.
+export function exampleSensors(now = Date.now()): Sensors {
+  return {
+    foundry1: {
+      connected: false,
+      history: Array.from({ length: 80 }, (_, i) => ({
+        time: now - (79 - i) * 300000 - (i < 38 ? 2700000 : 0),
+        value:
+          Math.round(
+            (22 +
+              Math.sin(i / 5) * 2.2 +
+              Math.cos(i / 2) * 0.8 +
+              (i >= 15 && i <= 21 ? 11 : 0) +
+              (i >= 71 && i <= 74 ? 9 : 0)) *
+              10,
+          ) / 10,
+      })),
+    },
+  }
+}
