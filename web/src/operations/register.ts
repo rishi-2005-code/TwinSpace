@@ -15,6 +15,7 @@ export const headings = [
 ]
 export interface Proposal {
   line: number
+  placed?: boolean
   before?: AssetPin
   draft: Omit<AssetPin, "a">
   at: Vec | null
@@ -161,4 +162,25 @@ export function applyRegister(twin: Twin, plan: RegisterPlan): Studio {
   if (marks.length > 250 || new Set(marks.map((m) => m.id)).size !== marks.length)
     throw new Error("Review annotation capacity and identifiers.")
   return { ...twin.studio, marks }
+}
+
+// Only unsited new rows can be positioned in the viewer. Existing tags keep their anchors.
+export function placeNext(plan: RegisterPlan, at: Vec): RegisterPlan {
+  const index = plan.rows.findIndex((r) => r.action === "create" && !r.at)
+  if (plan.errors.length || index < 0) return plan
+  if (at.some((n) => !Number.isFinite(n) || Math.abs(n) > 100))
+    throw new Error("Choose a point closer to the model.")
+  return { ...plan, rows: plan.rows.map((r, i) => (i === index ? { ...r, at, placed: true } : r)) }
+}
+export function undoPosition(plan: RegisterPlan): RegisterPlan {
+  let index = plan.rows.length - 1
+  while (index >= 0 && !plan.rows[index].placed) index--
+  if (index < 0) return plan
+  return {
+    ...plan,
+    rows: plan.rows.map((r, i) => (i === index ? { ...r, at: null, placed: false } : r)),
+  }
+}
+export function temporaryPins(plan: RegisterPlan): AssetPin[] {
+  return plan.rows.flatMap((r) => (r.action === "create" && r.at ? [{ ...r.draft, a: r.at }] : []))
 }

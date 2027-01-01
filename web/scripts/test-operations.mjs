@@ -660,3 +660,25 @@ test("register changes commit atomically only to the exact reviewed revision", a
   )
   assert.throws(() => applyRegister(site, reviewRegister(site, "Tag,Asset\nP-9,Vent")), /Locate/)
 })
+test("3D placement and undo only touch unsited creates and leave the original twin untouched", async () => {
+  const { reviewRegister, placeNext, undoPosition, temporaryPins, applyRegister, totals } =
+    await import("../src/operations/register.ts")
+  const site = { ...model, id: "live", status: "ready" }
+  const plan = reviewRegister(
+    site,
+    "Tag,Asset,Model XYZ\nAHU-1,Fan,\nL-1,Lamp,\nT-2,Tank,1/1/1\nL-3,Light,",
+  )
+  assert.equal(totals(plan).missing, 2)
+  assert.equal(undoPosition(plan), plan)
+  const first = placeNext(plan, [1, 2, 1]),
+    second = placeNext(first, [-1, 2, -1])
+  assert.equal(temporaryPins(second).length, 3)
+  assert.deepEqual(temporaryPins(undoPosition(second)), temporaryPins(first))
+  assert.equal(temporaryPins(undoPosition(first))[0].asset.tag, "T-2")
+  assert.equal(placeNext(second, [0, 0, 0]), second)
+  assert.throws(() => placeNext(plan, [NaN, 0, 0]))
+  const updated = applyRegister(site, second)
+  assert.equal(site.studio.marks.length, 3)
+  assert.deepEqual(updated.marks.at(-1).a, [-1, 2, -1])
+  assert.equal(updated.marks[0].a, pump.a)
+})
