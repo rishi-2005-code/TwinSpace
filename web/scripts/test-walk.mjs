@@ -507,3 +507,26 @@ test("the same walk session resumes independent scan and floor plan positions af
   building.geometry.dispose()
   building.material.dispose()
 })
+
+test("panoramas look into each compass quadrant, wrap the seam and retain both poles", async () => {
+  const { surround, level } = await import("../src/walk/panorama.ts")
+  const input = { width: 360, height: 180, data: new Uint8ClampedArray(360 * 180 * 4) }
+  for (let i = 0; i < 360 * 180; i++) {
+    input.data[4 * i] = Math.round((i % 360) / 2)
+    input.data[4 * i + 1] = Math.floor(i / 360)
+  }
+  function center(yaw, pitch = 0) {
+    const image = { width: 5, height: 3, data: new Uint8ClampedArray(5 * 3 * 4) }
+    surround(input, image, { ...level(), yaw, pitch })
+    return Array.from(image.data.slice(28, 30))
+  }
+  for (const turn of [-1, 0, 1, 2, 5]) {
+    const angle = turn * 2 * Math.PI
+    assert.deepEqual(center(angle), [90, 90])
+    assert.deepEqual(center(angle + Math.PI / 2), [135, 90])
+    assert.deepEqual(center(angle - Math.PI / 2), [45, 90])
+    assert.deepEqual(center(angle + Math.PI), [90, 90])
+  }
+  assert.equal(center(0, Math.PI / 2)[1], 0)
+  assert.equal(center(0, -Math.PI / 2)[1], 179)
+})
