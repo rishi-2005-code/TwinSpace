@@ -6,6 +6,7 @@ import {
   asset,
   type Layers,
   type Mode,
+  type Orbit,
   type Pose,
   type Section,
   type Tool,
@@ -13,6 +14,7 @@ import {
   type Vec,
 } from "../types"
 import { contactShadow, makeGrid } from "./floor"
+import { fittedFov } from "./views"
 import { Software } from "./software"
 
 interface Events {
@@ -296,6 +298,7 @@ export class World {
     this.setDisplay()
   }
 
+  private lens: Pick<Orbit, "fov" | "aspect"> | null = null
   private resize = () => {
     const w = this.canvas.clientWidth,
       h = this.canvas.clientHeight
@@ -305,6 +308,7 @@ export class World {
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
     this.renderer.setSize(w, h, false)
     this.camera.aspect = w / h
+    if (this.lens) this.camera.fov = fittedFov(this.lens, this.camera.aspect)
     this.camera.updateProjectionMatrix()
     if (this.home && this.mesh) this.fit()
     this.refresh()
@@ -329,6 +333,7 @@ export class World {
 
   fit(direction?: Vec) {
     if (!this.mesh || !this.height) return
+    this.lens = null
     const dir = direction ? v3(direction).normalize() : this.baseDirection
     const up = new T.Vector3(0, 1, 0)
     const right = new T.Vector3().crossVectors(up, dir).normalize()
@@ -391,6 +396,27 @@ export class World {
     this.refresh()
   }
 
+  orbit(): Orbit {
+    return {
+      position: this.camera.position.toArray(),
+      target: this.controls.target.toArray(),
+      up: this.camera.up.clone().normalize().toArray(),
+      fov: this.camera.fov,
+      aspect: this.camera.aspect,
+    }
+  }
+  restore(camera: Orbit) {
+    this.lens = { fov: camera.fov, aspect: camera.aspect }
+    this.home = false
+    this.camera.position.copy(v3(camera.position))
+    this.camera.up.copy(v3(camera.up)).normalize()
+    this.controls.target.copy(v3(camera.target))
+    this.controls.maxDistance = Math.max(this.controls.maxDistance, this.controls.getDistance())
+    this.camera.fov = fittedFov(camera, this.camera.aspect)
+    this.camera.updateProjectionMatrix()
+    this.controls.update()
+    this.refresh()
+  }
   pose(pose: Pose) {
     const position = v3(pose.position),
       direction = v3(pose.direction)
@@ -399,13 +425,8 @@ export class World {
     this.controls.target
       .copy(position)
       .addScaledVector(direction, Math.max(0.8, -position.dot(direction)))
-    this.camera.fov =
-      2 *
-      T.MathUtils.radToDeg(
-        Math.atan(
-          Math.tan(T.MathUtils.degToRad(pose.fov / 2)) * Math.max(1, pose.aspect / this.camera.aspect),
-        ),
-      )
+    this.lens = { fov: pose.fov, aspect: pose.aspect }
+    this.camera.fov = fittedFov(pose, this.camera.aspect)
     this.camera.updateProjectionMatrix()
     this.home = false
     this.controls.update()
@@ -413,6 +434,7 @@ export class World {
   }
 
   reset() {
+    this.lens = null
     this.camera.fov = this.twin.result?.mode === "depth" ? 41 : this.twin.sample ? 16 : 26
     this.camera.updateProjectionMatrix()
     this.fit()

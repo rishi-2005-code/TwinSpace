@@ -721,3 +721,16 @@ test("backups preserve a bounded inspection route and reject unusable saved view
   ])
     assert.throws(() => read([{ ...dockView, camera: { ...dockView.camera, ...camera } }]))
 })
+test("saved field of view fits a narrow phone and returns to the same desktop framing", async () => {
+  const { fittedFov } = await import("../src/viewer/views.ts")
+  const lens = dockView.camera
+  const mobile = fittedFov(lens, 0.6)
+  assert(mobile > lens.fov)
+  assert(
+    Math.abs(
+      Math.tan((mobile * Math.PI) / 360) * 0.6 - Math.tan((lens.fov * Math.PI) / 360) * lens.aspect,
+    ) < 1e-10,
+  )
+  assert(Math.abs(fittedFov(lens, 2) - lens.fov) < 1e-10)
+  assert.equal(fittedFov({ fov: 178, aspect: 10 }, 0.1), 179)
+})
