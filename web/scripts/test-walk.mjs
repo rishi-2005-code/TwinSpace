@@ -247,3 +247,26 @@ test("walkthrough builds only nearby interiors and opens the correct pocket door
   level.dispose()
   parts.dispose()
 })
+
+test("instanced room fittings retain their world transformations and release instance buffers", async () => {
+  const { Group, Box3, InstancedMesh } = await import("three")
+  const { Parts } = await import("../src/walk/pieces.ts")
+  const p = new Parts(),
+    level = new Group(),
+    g = p.group(level, -3.4, 0, -6.2)
+  g.rotation.y = Math.PI / 2
+  for (let i = 0; i < 20; i++) p.box(p.group(g, -i * 0.11, 0, 1.7), 0, 1.1, 0, 0.04, 2, 0.11, "#48775d")
+  const before = new Box3().setFromObject(g)
+  p.batch(g)
+  const batch = g.children.find((c) => c instanceof InstancedMesh)
+  assert.equal(batch.count, 20)
+  const after = new Box3().setFromObject(g)
+  assert(before.min.distanceTo(after.min) < 1e-5 && before.max.distanceTo(after.max) < 1e-5)
+  let released = 0
+  batch.addEventListener("dispose", () => {
+    released++
+  })
+  p.dispose()
+  p.dispose()
+  assert.equal(released, 1)
+})

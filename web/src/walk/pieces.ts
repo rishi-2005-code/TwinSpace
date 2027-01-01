@@ -99,7 +99,45 @@ export class Parts {
     m.scale.z = depth
     return m
   }
+  private batches = new Set<T.InstancedMesh>()
+  // Batch only static opaque geometry within one visibility group. Movable
+  // doors, the actor, photo loads and transparent shadows keep their own draw.
+  batch(root: T.Group) {
+    const groups = new Map<string, T.Mesh[]>()
+    root.updateWorldMatrix(true, true)
+    root.traverseVisible((m) => {
+      if (
+        !(m instanceof T.Mesh) ||
+        m instanceof T.InstancedMesh ||
+        Array.isArray(m.material) ||
+        m.material.transparent
+      )
+        return
+      const key = [m.geometry.id, m.material.id, m.castShadow, m.receiveShadow].join("/")
+      const rows = groups.get(key) ?? []
+      rows.push(m)
+      groups.set(key, rows)
+    })
+    const transform = root.matrixWorld.clone().invert()
+    for (const items of groups.values()) {
+      if (items.length < 4) continue
+      const first = items[0],
+        batch = new T.InstancedMesh(first.geometry, first.material, items.length)
+      batch.castShadow = first.castShadow
+      batch.receiveShadow = first.receiveShadow
+      const m = new T.Matrix4()
+      for (let i = 0; i < items.length; i++) {
+        batch.setMatrixAt(i, m.multiplyMatrices(transform, items[i].matrixWorld))
+        items[i].removeFromParent()
+      }
+      batch.computeBoundingSphere()
+      root.add(batch)
+      this.batches.add(batch)
+    }
+  }
   dispose() {
+    for (const batch of this.batches) batch.dispose()
+    this.batches.clear()
     for (const shape of this.shapes) shape.dispose()
     for (const material of this.surfaces.values()) material.dispose()
     for (const map of this.textures) map.dispose()
