@@ -580,3 +580,27 @@ test("activity uses inclusive local days and exports UTC times without extra act
   assert(!out.includes("never"))
   assert(out.includes(new Date(time).toISOString()) && out.includes("'@test"))
 })
+
+test("CSV input tracks physical lines through quoted notes, rejects binary data and bounds work", async () => {
+  const { parseSheet, readSheet, maxBytes } = await import("../src/operations/csv.ts")
+  const rows = parseSheet('\uFEFFTag,Notes,\r\nA,"Door, ""west""\r\nbay",\r\n\r\nB,,x')
+  assert.deepEqual(
+    rows.map((r) => r.line),
+    [1, 2, 5],
+  )
+  assert.equal(rows[1].fields[1], 'Door, "west"\nbay')
+  assert.equal(rows[2].fields[1], "")
+  for (const invalid of [
+    "A\n",
+    'A\n"x',
+    'A\n"x"x',
+    'A\na"b',
+    "X\n\0",
+    "X\n" + "a".repeat(4097),
+    "X\n" + "a\n".repeat(251),
+    "X\n" + ",".repeat(20),
+  ])
+    assert.throws(() => parseSheet(invalid))
+  await assert.rejects(readSheet(new Blob([new Uint8Array([255])])), /UTF-8/)
+  await assert.rejects(readSheet(new Blob(["a".repeat(maxBytes + 1)])), /2 MiB/)
+})
