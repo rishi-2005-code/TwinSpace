@@ -84,3 +84,20 @@ test("locomotion stays independent of frame rate and caps a suspended tab's time
   step(b, { ...idle(), forward: 1, jog: true }, 60, (p, d) => slide(p, d, []))
   assert(Math.abs(b.z - start.z) < 0.41)
 })
+test("repeated geometry shares allocations and releases its WebGL resources exactly once", async () => {
+  const { Parts } = await import("../src/walk/pieces.ts")
+  const { Group } = await import("three")
+  const group = new Group(),
+    parts = new Parts()
+  const block = () => parts.box(group, 0, 1, 0, 1, 0.75, 1, "#725641", 0.03)
+  const a = block(),
+    b = block()
+  assert.equal(a.geometry, b.geometry)
+  assert.equal(a.material, b.material)
+  let disposed = 0
+  a.material.addEventListener("dispose", () => disposed++)
+  a.geometry.addEventListener("dispose", () => disposed++)
+  parts.dispose()
+  parts.dispose()
+  assert.equal(disposed, 2)
+})
