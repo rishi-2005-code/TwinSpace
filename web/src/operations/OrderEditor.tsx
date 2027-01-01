@@ -7,7 +7,7 @@ import { ErrorLine, Spin } from "../ui"
 type Props = {
   assets: AssetPin[]
   studio: Studio
-  initial: { pin: AssetPin; order?: Order }
+  initial: { pin: AssetPin; order?: Order; title?: string }
   readOnly: boolean
   save: (s: Studio) => Promise<void>
   back: () => void
@@ -17,7 +17,9 @@ type Props = {
 }
 export function OrderEditor({ assets, studio, initial, readOnly, save, back, done, busy, lock }: Props) {
   const [pinId, setPinId] = useState(initial.pin.id)
-  const [order, setOrder] = useState(() => initial.order ?? newOrder(initial.pin))
+  const [order, setOrder] = useState(
+    () => initial.order ?? { ...newOrder(initial.pin), title: initial.title ?? "" },
+  )
   const [error, setError] = useState("")
   const [closing, setClosing] = useState(false)
   const patch = (value: Partial<Order>) => setOrder({ ...order, ...value })

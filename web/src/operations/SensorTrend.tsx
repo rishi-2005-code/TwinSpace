@@ -25,8 +25,9 @@ type Props = {
   back: () => void
   inspect: () => void
   locate: () => void
+  investigate?: (title: string) => void
 }
-export function SensorTrend({ twin, pin, recent, back, inspect, locate }: Props) {
+export function SensorTrend({ twin, pin, recent, back, inspect, locate, investigate }: Props) {
   const [windowMs, setWindow] = useState(0)
   const [full, setFull] = useState(recent)
   const [busy, setBusy] = useState(false),
@@ -292,6 +293,29 @@ export function SensorTrend({ twin, pin, recent, back, inspect, locate }: Props)
                     >
                       Show on chart
                     </button>
+                    {investigate && (
+                      <button
+                        className="secondary"
+                        onClick={() =>
+                          investigate(
+                            (
+                              "Check " +
+                              e.direction +
+                              " " +
+                              e.peak +
+                              " " +
+                              pin.unit +
+                              " · " +
+                              local(e.start) +
+                              " · " +
+                              pin.label
+                            ).slice(0, 80),
+                          )
+                        }
+                      >
+                        Create order
+                      </button>
+                    )}
                   </div>
                 ))}
             </section>

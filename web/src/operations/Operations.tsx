@@ -131,7 +131,7 @@ export function Operations(props: Props) {
   const [query, setQuery] = useState("")
   const [filter, setFilter] = useState("")
   const [trend, setTrend] = useState<Pin | null>(null)
-  const [draft, setDraft] = useState<{ pin: AssetPin; order?: Order } | null>(null)
+  const [draft, setDraft] = useState<{ pin: AssetPin; order?: Order; title?: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const readOnly = twin.role === "viewer"
   const { assets, orders, devices, open, overdue, alerts } = summary(twin, sensors)
@@ -258,6 +258,16 @@ export function Operations(props: Props) {
           back={() => setTrend(null)}
           inspect={() => edit(trend)}
           locate={() => focus(trend)}
+          investigate={
+            trend.asset && !readOnly
+              ? (title) => {
+                  if (trend.asset) {
+                    setDraft({ pin: { ...trend, asset: trend.asset }, title })
+                    setTrend(null)
+                  }
+                }
+              : undefined
+          }
         />
       ) : draft ? (
         <OrderEditor
