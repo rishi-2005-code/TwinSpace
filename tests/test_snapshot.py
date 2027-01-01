@@ -77,3 +77,30 @@ def test_verification_detects_file_and_inventory_damage(isolated):
     (out / "studio.db").write_bytes(b"bad")
     with pytest.raises(ValueError, match="Database checksum"):
         snapshot.verify(out)
+
+
+def test_restore_is_separate_preserves_payload_and_invalidates_named_sessions(isolated):
+    import sqlite3
+    from contextlib import closing
+
+    project = build_fixture()
+    with store.connect(write=True) as db:
+        db.execute("UPDATE owners SET username='lead' WHERE id='staff'")
+        store.start_session(db, "staff", None)
+        db.execute("INSERT INTO ingests VALUES(?,?,?)", (project.name, "pump", "dummy-digest"))
+    src, restored = isolated.parent / "archive", isolated.parent / "restored"
+    snapshot.snapshot(src)
+    result = snapshot.restore(src, restored)
+    assert result == {"restored": 5, "sessions_revoked": 1, "device_keys_revoked": 1}
+    assert (
+        restored / "projects" / project.name / "images/000.jpg"
+    ).read_bytes() == b"test images/000.jpg"
+    with closing(sqlite3.connect(restored / "studio.db")) as db:
+        assert db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 0
+        assert db.execute("SELECT COUNT(*) FROM ingests").fetchone()[0] == 0
+        assert db.execute("SELECT username FROM owners").fetchone()[0] == "lead"
+    assert len(snapshot.verify(src)) == 5
+    with pytest.raises(ValueError, match="already exist"):
+        snapshot.restore(src, isolated)
+    with store.connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM ingests").fetchone()[0] == 1

@@ -68,6 +68,11 @@ def main(argv=None):
         "verify", help="Check a backup against its payload and project inventory"
     )
     verify.add_argument("source", type=Path)
+    recover = commands.add_parser(
+        "restore", help="Restore a verified snapshot to a fresh data directory"
+    )
+    recover.add_argument("source", type=Path)
+    recover.add_argument("target", type=Path)
     args = parser.parse_args(argv)
     try:
         if args.action == "check":
@@ -78,6 +83,8 @@ def main(argv=None):
         elif args.action == "verify":
             files = snapshot.verify(args.source)
             print(json.dumps({"verified": len(files)}))
+        elif args.action == "restore":
+            print(json.dumps(snapshot.restore(args.source, args.target)))
         elif args.action == "create-user":
             credentials = _credentials(args.username)
             store.initialize()

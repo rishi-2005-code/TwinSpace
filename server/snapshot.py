@@ -90,3 +90,23 @@ def verify(root: Path):
         if fingerprint(regular_file(root, name)) != files[name]:
             raise ValueError(f"File checksum mismatch at {name}")
     return files
+
+
+def restore(source: Path, target: Path):
+    """Build a new data directory. Do not revive revoked accounts' sessions or device keys."""
+    source = source.resolve()
+    files = verify(source)
+    with destination(target, source) as root:
+        for name, expected in files.items():
+            if fingerprint(copy_file(source, root, name)) != expected:
+                raise ValueError(f"Snapshot changed during restore at {name}")
+        with closing(sqlite3.connect(root / "studio.db")) as db:
+            db.execute("PRAGMA trusted_schema=OFF")
+            with db:
+                revoked = db.execute(
+                    "DELETE FROM sessions WHERE owner IN (SELECT id FROM owners WHERE username IS NOT NULL)"
+                ).rowcount
+                devices = db.execute("DELETE FROM ingests").rowcount
+            check_database(db)
+        (root / "projects").mkdir(mode=0o700, exist_ok=True)
+    return {"restored": len(files), "sessions_revoked": revoked, "device_keys_revoked": devices}
