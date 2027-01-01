@@ -58,7 +58,10 @@ import { TeamPanel } from "./TeamPanel"
 
 import type { Target } from "./portfolio"
 
+import type { RegisterPlan } from "./register"
 interface Props {
+  resume: RegisterPlan | null
+  locateImport: (plan: RegisterPlan | null) => void
   initial?: Target
   twin: Twin
   sensors: Sensors
@@ -152,7 +155,7 @@ export function Operations(props: Props) {
       ? (summary(twin, sensors).orders.find(({ order }) => order.id === props.initial?.orderId) ?? null)
       : null,
   )
-  const [importing, setImporting] = useState(false)
+  const [importing, setImporting] = useState(!!props.resume)
   const [busy, setBusy] = useState(false)
   const readOnly = twin.role === "viewer"
   const { assets, orders, devices, open, overdue, alerts } = summary(twin, sensors)
@@ -292,14 +295,20 @@ export function Operations(props: Props) {
       )}
       {importing && !readOnly ? (
         <RegisterImport
+          resume={props.resume}
+          locate={props.locateImport}
           twin={twin}
           save={props.save}
           done={(message) => {
+            props.locateImport(null)
             setImporting(false)
             show("assets")
             notify(message)
           }}
-          back={() => setImporting(false)}
+          back={() => {
+            props.locateImport(null)
+            setImporting(false)
+          }}
           busy={busy}
           lock={setBusy}
         />

@@ -111,3 +111,21 @@
   color: #097259;
   text-decoration: none;
 }
+
+.toolHint.placeBatch {
+  width: max-content;
+  max-width: min(460px, calc(100vw - 42px));
+  white-space: normal;
+}
+.placeBatch span {
+  overflow-wrap: anywhere;
+  max-height: 72px;
+  overflow: auto;
+}
+.placeBatch .textButton {
+  font-size: 13px;
+  padding-right: 6px;
+}
+.registerReview footer {
+  flex-wrap: wrap;
+}

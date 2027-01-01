@@ -57,6 +57,7 @@ import { AreaDialog } from "../operations/AreaDialog"
 import { polygon, corners, measureText } from "../operations/geometry"
 import { newAsset, isLate, isStale } from "../operations/records"
 import type { Target } from "../operations/portfolio"
+import { temporaryPins, undoPosition, placeNext, type RegisterPlan } from "../operations/register"
 import { Operations } from "../operations/Operations"
 import { World } from "./World"
 
@@ -205,7 +206,15 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
   const overlay = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const world = useRef<World | null>(null)
-  const marks = twin.studio.marks
+  const [register, setRegister] = useState<RegisterPlan | null>(null)
+  const placing = register && !ops ? register : null
+  const unplaced = placing?.rows.filter((r) => !r.at) ?? []
+  const marks = placing ? [...twin.studio.marks, ...temporaryPins(placing)] : twin.studio.marks
+  function reviewPositions() {
+    setTool("orbit")
+    setPanel(null)
+    setOps(true)
+  }
   const sensorIds = marks
     .filter((m) => m.kind === "pin" && m.state === "sensor")
     .map((m) => m.id)
@@ -251,6 +260,7 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
   }, [sensorIds, sensorRefresh, twin.sample])
 
   const activate = (next: Tool, asset = false) => {
+    if (placing) return reviewPositions()
     if (readOnly && next !== "pan" && next !== "orbit") {
       notify("This twin is shared with view access.")
       return
@@ -265,6 +275,7 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
     if (next !== "orbit" && next !== "pan" && !layers.pins) setLayers({ ...layers, pins: true })
   }
   function togglePanel(next: Panel) {
+    if (placing) return reviewPositions()
     setOutline([])
     setPlacingAsset(false)
     setPanel((old) => (old === next ? null : next))
@@ -289,6 +300,18 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
     if (readOnly) return
     if (!a) {
       notify("Choose a point on the model.")
+      return
+    }
+    if (placing) {
+      if (!unplaced.length) {
+        reviewPositions()
+        return
+      }
+      try {
+        setRegister(placeNext(placing, a))
+      } catch (e) {
+        notify(niceError(e))
+      }
       return
     }
     if (tool === "area") {
@@ -383,7 +406,7 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
         return world.current.snapshot()
       },
     }),
-    [ready, readOnly],
+    [ready, readOnly, placing],
   )
   async function saveSnapshot() {
     if (!world.current || !ready) return
@@ -467,6 +490,7 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
     return () => window.removeEventListener("keydown", keyboard)
   })
   const sectionToggle = () => {
+    if (placing) return reviewPositions()
     if (section && panel === "section") {
       setSection(null)
       setPanel(null)
@@ -737,7 +761,32 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
             </Icon>
           </div>
         )}
-        {activeTool && tool !== "area" && (
+        {placing && (
+          <div className="toolHint placeBatch surface">
+            <span aria-live="polite">
+              {unplaced.length
+                ? "Pick " +
+                  unplaced[0].draft.asset.tag +
+                  " · " +
+                  unplaced[0].draft.label +
+                  " (" +
+                  unplaced.length +
+                  " left)"
+                : "All positions staged"}
+            </span>
+            <Icon
+              label="Undo position"
+              disabled={!placing.rows.some((r) => r.placed)}
+              onClick={() => setRegister(undoPosition(placing))}
+            >
+              <Undo2 />
+            </Icon>
+            <button className="textButton" onClick={reviewPositions}>
+              Review
+            </button>
+          </div>
+        )}
+        {activeTool && !placing && tool !== "area" && (
           <div className="toolHint surface">
             <span>
               {tool === "pin"
@@ -857,7 +906,19 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
           sensors={sensors}
           save={onSave}
           notify={notify}
-          close={() => setOps(false)}
+          resume={register}
+          locateImport={(plan) => {
+            setRegister(plan)
+            if (plan) {
+              setOps(false)
+              setSection(null)
+              activate("pin", true)
+            }
+          }}
+          close={() => {
+            setRegister(null)
+            setOps(false)
+          }}
           add={(sensor = false) => {
             setOps(false)
             activate("pin", !sensor)

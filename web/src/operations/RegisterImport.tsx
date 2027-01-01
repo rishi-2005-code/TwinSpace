@@ -8,6 +8,8 @@ import { csv } from "./reports"
 import "./register.css"
 
 interface Props {
+  resume: RegisterPlan | null
+  locate: (plan: RegisterPlan) => void
   twin: Twin
   back: () => void
   save: (next: Studio) => Promise<void>
@@ -55,9 +57,9 @@ function template() {
   saveFile(new Blob([content], { type: "text/csv;charset=utf-8" }), "TwinSpace-asset-template.csv")
 }
 
-export function RegisterImport({ twin, back, save, lock, busy, done }: Props) {
+export function RegisterImport({ resume, locate, twin, back, save, lock, busy, done }: Props) {
   const input = useRef<HTMLInputElement>(null)
-  const [plan, setPlan] = useState<RegisterPlan | null>(null)
+  const [plan, setPlan] = useState<RegisterPlan | null>(resume)
   const [error, setError] = useState("")
   const counts = plan && totals(plan)
   async function load(file: File) {
@@ -186,12 +188,24 @@ export function RegisterImport({ twin, back, save, lock, busy, done }: Props) {
             ))}
           </div>
           {!!counts.missing && (
-            <p>New assets require a position in this model. Supply Model XYZ in local coordinates.</p>
+            <p>
+              Pick a position on the model for each new tag. You can review or undo these picks before
+              saving.
+            </p>
           )}
           <footer>
             <button className="secondary" onClick={back} disabled={busy}>
               Cancel
             </button>
+            {(counts.missing > 0 || plan.rows.some((r) => r.placed)) && (
+              <button
+                className="secondary"
+                disabled={busy || !!plan.errors.length}
+                onClick={() => locate(plan)}
+              >
+                {counts.missing ? "Place " + counts.missing + " in 3D" : "Review positions"}
+              </button>
+            )}
             <button
               className="primary"
               onClick={() => void confirm()}
