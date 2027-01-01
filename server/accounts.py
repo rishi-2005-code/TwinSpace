@@ -119,6 +119,12 @@ async def account(action: str, credentials: Credentials, request: Request, respo
             except sqlite3.IntegrityError as exc:
                 raise HTTPException(409, "That username is taken.") from exc
         else:
+            # An administrator may have changed the password while Argon2 was checking it.
+            valid = db.execute(
+                "SELECT 1 FROM owners WHERE id=? AND password=?", (target["id"], target["password"])
+            ).fetchone()
+            if not valid:
+                raise HTTPException(409, "The account changed. Please sign in again.")
             count = db.execute(
                 "SELECT COUNT(*) FROM projects WHERE owner IN (?,?)", (owner, target["id"])
             ).fetchone()[0]

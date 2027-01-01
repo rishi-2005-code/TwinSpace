@@ -36,6 +36,18 @@ def provision(credentials: Credentials):
         raise ValueError("That username is already registered.") from None
 
 
+def reset_password(credentials: Credentials):
+    encoded = hasher.hash(credentials.password)
+    with store.connect(write=True) as db:
+        target = db.execute(
+            "SELECT id FROM owners WHERE username=?", (credentials.username,)
+        ).fetchone()
+        if target is None:
+            raise ValueError("Account does not exist.")
+        db.execute("UPDATE owners SET password=? WHERE id=?", (encoded, target["id"]))
+        db.execute("DELETE FROM sessions WHERE owner=?", (target["id"],))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -43,6 +55,8 @@ def main(argv=None):
         "create-user", help="Create a local account without opening registration"
     )
     create.add_argument("username")
+    reset = commands.add_parser("reset-password", help="Set a new password and sign out all sessions")
+    reset.add_argument("username")
     args = parser.parse_args(argv)
     try:
         if args.action == "create-user":
@@ -50,6 +64,9 @@ def main(argv=None):
             store.initialize()
             provision(credentials)
             print("Account created.")
+        elif args.action == "reset-password":
+            reset_password(_credentials(args.username))
+            print("Password changed and all sessions signed out.")
     except (OSError, ValueError, sqlite3.Error) as exc:
         parser.error(str(exc))
 

@@ -33,3 +33,20 @@ def test_no_password_disclosure(monkeypatch, capsys):
         with pytest.raises(SystemExit):
             manage.main(["create-user", "Engineer"])
         assert first not in str(capsys.readouterr())
+
+
+def test_reset_revokes_access_but_retains_projects(client, monkeypatch):
+    from test_studio import create
+
+    old = {"username": "Manager", "password": "First-test-password"}
+    assert client.post("/api/account/register", json=old).is_success
+    project = create(client)
+    input_password(monkeypatch, "Replacement-test-pass")
+    manage.main(["reset-password", "manager"])
+    assert client.get("/api/projects/" + project).status_code == 401
+    assert client.get("/api/workspace").json()["projects"] == []
+    assert client.post("/api/account/login", json=old).status_code == 401
+    assert client.post(
+        "/api/account/login", json={**old, "password": "Replacement-test-pass"}
+    ).is_success
+    assert client.get("/api/projects/" + project).is_success
