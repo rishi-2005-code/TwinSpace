@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -14,6 +16,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleHelp,
+  Footprints,
   Focus,
   Hand,
   Images,
@@ -64,6 +67,8 @@ import { temporaryPins, undoPosition, placeNext, type RegisterPlan } from "../op
 import { Operations } from "../operations/Operations"
 import { SavedViews } from "./SavedViews"
 import { World } from "./World"
+
+const Walk = lazy(() => import("../walk/Walk"))
 
 export interface ViewerHandle {
   operations: (to?: Target) => void
@@ -190,6 +195,7 @@ export default function Viewer({ linkedView, twin, onSave, rebuild, rename, noti
   })
   const [section, setSection] = useState<Section | null>(null)
   const [panel, setPanel] = useState<Panel | "views" | null>(null)
+  const [walking, setWalking] = useState(false)
   const [ready, setReady] = useState(false)
   const [loading, setLoading] = useState(false)
   const [fallback, setFallback] = useState(false)
@@ -472,6 +478,9 @@ export default function Viewer({ linkedView, twin, onSave, rebuild, rename, noti
           if (next) restoreView(next)
           break
         }
+        case "w":
+          if (ready && !placing && !activeTool) setWalking(true)
+          break
         case "v":
           togglePanel("views")
           break
@@ -691,6 +700,19 @@ export default function Viewer({ linkedView, twin, onSave, rebuild, rename, noti
           ))}
         </div>
         <div className="topRight">
+          <button
+            className="walkEntry"
+            onClick={() => setWalking(true)}
+            disabled={!ready || !!placing}
+            title="Walk inside (W)"
+            aria-label="Walk inside"
+            aria-keyshortcuts="W"
+          >
+            <Footprints />
+            <span>
+              Walk<span> inside</span>
+            </span>
+          </button>
           <button
             className={"surface layerButton " + (panel === "layers" ? "selected" : "")}
             onClick={() => togglePanel("layers")}
@@ -1034,6 +1056,23 @@ export default function Viewer({ linkedView, twin, onSave, rebuild, rename, noti
             activate("scale")
           }}
         />
+      )}
+      {walking && (
+        <Suspense
+          fallback={
+            <div role="status" className="walkStarting">
+              <Spin />
+              Starting walk
+            </div>
+          }
+        >
+          <Walk
+            twin={twin}
+            source={() => world.current?.walkSource() ?? null}
+            close={() => setWalking(false)}
+            save={onSave}
+          />
+        </Suspense>
       )}
       {selected?.kind === "area" && (
         <AreaDialog

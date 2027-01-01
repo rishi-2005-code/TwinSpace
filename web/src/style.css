@@ -2798,3 +2798,66 @@ progress::-moz-progress-bar {
     animation: none !important;
   }
 }
+
+.walkEntry {
+  height: var(--control);
+  padding: 0 14px;
+  border-radius: 11px;
+  color: white;
+  background: linear-gradient(180deg, #7757fa, #5d3ee1);
+  box-shadow:
+    inset 0 1px 0 #ffffff30,
+    0 2px 5px #39208021;
+  border: 1px solid #4936b65a;
+  font-size: 13px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  font-weight: 620;
+}
+.walkEntry:hover:not(:disabled) {
+  background: #5432dc;
+}
+.walkStarting {
+  position: absolute;
+  z-index: 10;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  color: white;
+  background: #19192690;
+}
+@media (max-width: 1180px) {
+  .walkEntry span span {
+    display: none;
+  }
+  .walkEntry {
+    padding: 0 10px;
+    gap: 6px;
+  }
+}
+@media (max-width: 1010px) and (min-width: 861px) {
+  .modeBar button:not([aria-pressed="true"]) span {
+    display: none;
+  }
+}
+@media (max-width: 744px) and (min-width: 651px) {
+  .modeBar button:not([aria-pressed="true"]) span {
+    display: none;
+  }
+}
+@media (max-width: 448px) {
+  .walkEntry {
+    font-size: 12px;
+    padding: 0 8px;
+  }
+  .modeBar button[aria-pressed="true"] span {
+    display: none;
+  }
+}
+@media (max-width: 343px) {
+  .walkEntry > span {
+    display: none;
+  }
+}
