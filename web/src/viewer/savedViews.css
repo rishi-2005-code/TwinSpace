@@ -85,3 +85,42 @@
   color: #097159;
   font-size: 13px;
 }
+
+.routeNav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  box-shadow: var(--float);
+  max-width: min(330px, calc(100vw - 36px));
+}
+.routeNav .iconButton {
+  flex: none;
+  width: 32px;
+  height: 34px;
+}
+.currentStop {
+  flex: 1;
+  text-align: left;
+  min-width: 0;
+  width: 170px;
+  padding: 0 4px;
+}
+.currentStop small,
+.currentStop b {
+  display: block;
+  font-size: 12px;
+  color: #6a6b80;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.currentStop b {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink);
+  font-weight: 600;
+}
+.currentStop:hover b {
+  color: var(--violet);
+}

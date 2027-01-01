@@ -11,6 +11,8 @@ import {
   Box,
   Camera,
   ChartScatter,
+  ChevronLeft,
+  ChevronRight,
   CircleHelp,
   Focus,
   Hand,
@@ -198,6 +200,10 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
   const [ops, setOps] = useState<boolean | Target>(false)
   const [placingSensor, setPlacingSensor] = useState(false)
   const [placingAsset, setPlacingAsset] = useState(false)
+  const [stopId, setStopId] = useState("")
+  const route = twin.studio.views ?? []
+  const stopIndex = route.findIndex((v) => v.id === stopId)
+  const stop = route[stopIndex]
   const [highlight, setHighlight] = useState("")
   const readOnly = twin.role === "viewer"
   const [expanded, setExpanded] = useState(false)
@@ -267,6 +273,7 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
       notify("This twin is shared with view access.")
       return
     }
+    setStopId("")
     setOutline([])
     setPlacingSensor(false)
     setPlacingAsset(asset)
@@ -290,6 +297,7 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
       return
     }
     activate("orbit")
+    setStopId(v.id)
     world.current.restore(v.camera)
     setMode(v.mode)
     setLayers(v.layers)
@@ -446,9 +454,17 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
         case "escape":
           if (panel) setPanel(null)
           else if (tool !== "orbit") activate("orbit")
+          else if (stop) setStopId("")
           else if (section) setSection(null)
           else setExpanded(false)
           break
+        case "[":
+        case "]": {
+          if (!stop || panel || activeTool) return
+          const next = route[stopIndex + (e.key === "[" ? -1 : 1)]
+          if (next) restoreView(next)
+          break
+        }
         case "v":
           togglePanel("views")
           break
@@ -769,6 +785,38 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
         </div>
       </div>
       <div className="toolDock">
+        {stop && ready && !activeTool && !panel && (
+          <nav aria-label="Inspection route" className="routeNav surface">
+            <Icon
+              label="Previous view"
+              disabled={stopIndex === 0}
+              onClick={() => restoreView(route[stopIndex - 1])}
+            >
+              <ChevronLeft />
+            </Icon>
+            <button
+              className="currentStop"
+              title="Return to saved angle"
+              aria-live="polite"
+              onClick={() => restoreView(stop)}
+            >
+              <small>
+                View {stopIndex + 1} / {route.length}
+              </small>
+              <b>{stop.name}</b>
+            </button>
+            <Icon
+              label="Next view"
+              disabled={stopIndex === route.length - 1}
+              onClick={() => restoreView(route[stopIndex + 1])}
+            >
+              <ChevronRight />
+            </Icon>
+            <Icon label="End walkthrough" onClick={() => setStopId("")}>
+              <X />
+            </Icon>
+          </nav>
+        )}
         {tool === "area" && (
           <div className="toolHint areaHint surface">
             <span>
@@ -898,7 +946,7 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
           <Radio /> Readings unavailable · Retry
         </button>
       )}
-      {r.note && ready && !panel && !activeTool && (
+      {r.note && ready && !panel && !activeTool && !stop && (
         <button className="coverage" onClick={() => setPanel("details")} title={r.note}>
           <CircleHelp />
           {r.mode === "depth"
