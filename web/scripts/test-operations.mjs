@@ -754,3 +754,17 @@ test("inspection routes preserve marks and stable view identifiers across editin
   )
   assert.throws(() => changeViews(first, { action: "remove", id: "stale" }), /no longer/)
 })
+
+test("inspection links contain opaque identifiers and exclude credentials and query data", async () => {
+  const { destination, bookmark } = await import("../src/viewer/links.ts")
+  const href = bookmark(
+    "https://a:secret@studio.example.com/work/?test=secret#old",
+    "project-10",
+    "north_2",
+  )
+  assert.equal(href, "https://studio.example.com/work/#project-10/view/north_2")
+  assert.deepEqual(destination(new URL(href).hash), { project: "project-10", view: "north_2" })
+  assert.equal(destination("#project-10").project, "project-10")
+  for (const bad of ["#project/view/../../etc", "#project/view/foo%00", "#p/view/", "#p/view/foo?code"])
+    assert.equal(destination(bad).project, "")
+})

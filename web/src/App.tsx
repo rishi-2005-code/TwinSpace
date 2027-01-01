@@ -31,6 +31,7 @@ import {
 import { onDevice } from "./browser/urls"
 import { api, ApiError } from "./api"
 import { isLate, ordersOf } from "./operations/records"
+import { destination } from "./viewer/links"
 import { Portfolio } from "./operations/Portfolio"
 import { examples } from "./samples"
 import { niceError, picture, working, type Twin, type Workspace, type Change } from "./types"
@@ -74,7 +75,8 @@ const fresh = (): Twin[] =>
 export default function App() {
   const [data, setData] = useState<Workspace | null>(null)
   const [demos, setDemos] = useState(fresh)
-  const [selected, setSelected] = useState(() => location.hash.substring(1))
+  const [selected, setSelected] = useState(() => destination(location.hash).project)
+  const [viewLink, setViewLink] = useState(() => destination(location.hash).view)
   const [failed, setFailed] = useState("")
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [backup, setBackup] = useState<File>()
@@ -99,10 +101,25 @@ export default function App() {
   }, [])
   const select = (p: Twin, target?: Target) => {
     pending.current = target ? { id: p.id, target } : null
+    setViewLink("")
     setSelected(p.id)
     history.replaceState(null, "", "#" + p.id)
     setSidebar(false)
   }
+  useEffect(() => {
+    function follow() {
+      const { project, view } = destination(location.hash)
+      pending.current = null
+      setSelected(project)
+      setViewLink(view)
+    }
+    window.addEventListener("hashchange", follow)
+    return () => window.removeEventListener("hashchange", follow)
+  }, [])
+  useEffect(() => {
+    if (data && viewLink && active.id !== selected)
+      notify("This view needs access to the original project and workspace.")
+  }, [!!data, viewLink, active.id, selected, notify])
   const reload = useCallback(async () => {
     const next = await api.workspace()
     setData(next)
@@ -441,6 +458,7 @@ export default function App() {
             <Viewer
               key={active.id}
               twin={active}
+              linkedView={active.id === selected ? viewLink : ""}
               ref={(handle) => {
                 viewer.current = handle
                 if (handle && pending.current?.id === active.id) {

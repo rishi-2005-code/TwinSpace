@@ -70,6 +70,7 @@ export interface ViewerHandle {
   snapshot: () => Promise<Blob>
 }
 interface Props {
+  linkedView: string
   twin: Twin
   onSave: (s: Studio) => Promise<void>
   rebuild: () => void
@@ -178,7 +179,7 @@ function projectOverlay(el: HTMLDivElement, w: World, marks: Mark[], start: Vec 
   }
 }
 
-export default function Viewer({ twin, onSave, rebuild, rename, notify, help, ref }: Props) {
+export default function Viewer({ linkedView, twin, onSave, rebuild, rename, notify, help, ref }: Props) {
   const [mode, setMode] = useState<Mode>("model")
   const [tool, setTool] = useState<Tool>("orbit")
   const [layers, setLayers] = useState<LayerState>({
@@ -415,6 +416,12 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
   useEffect(() => {
     world.current?.configure(mode, tool, layers, section)
   }, [mode, tool, layers, section, ready, retry])
+  useEffect(() => {
+    if (!ready || !linkedView) return
+    const view = route.find((v) => v.id === linkedView)
+    if (view) restoreView(view)
+    else notify("This saved view is unavailable. Choose another in Layers.")
+  }, [linkedView, ready])
   useImperativeHandle(
     ref,
     () => ({

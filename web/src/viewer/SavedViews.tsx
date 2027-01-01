@@ -1,3 +1,6 @@
+import { Link } from "lucide-react"
+import { bookmark } from "./links"
+import { onDevice } from "../browser/urls"
 import { useState } from "react"
 import { ArrowDown, ArrowUp, Bookmark, ChevronLeft, Ellipsis, RefreshCw, Trash2, X } from "lucide-react"
 import { uuid, niceError, type SavedView, type Studio, type Twin } from "../types"
@@ -22,6 +25,20 @@ export function SavedViews({ twin, save, capture, go, back, close }: Props) {
   const [message, setMessage] = useState("")
   const views = twin.studio.views ?? [],
     editable = twin.role !== "viewer"
+  async function copy(v: SavedView) {
+    setError("")
+    setMessage("")
+    try {
+      await navigator.clipboard.writeText(bookmark(location.href, twin.id, v.id))
+      setMessage(
+        twin.sample || onDevice
+          ? "Bookmark copied. It opens in this browser profile."
+          : "Link copied. Only project members can open it.",
+      )
+    } catch {
+      setError("Allow clipboard access in a secure browser to copy a link.")
+    }
+  }
   async function write(op: () => ViewOp, success: string) {
     if (busy || !editable) return
     setBusy(true)
@@ -105,6 +122,9 @@ export function SavedViews({ twin, save, capture, go, back, close }: Props) {
                 </small>
               </span>
             </button>
+            <Icon label={"Copy link to " + v.name} onClick={() => void copy(v)}>
+              <Link />
+            </Icon>
             {editable && (
               <Icon
                 label={"Manage " + v.name}
