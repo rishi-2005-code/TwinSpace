@@ -58,3 +58,28 @@ def test_legacy_service_history_survives_and_stays_locked():
     with pytest.raises(HTTPException) as error:
         protect_records(row, Studio(marks=[pin([{**closed, "checks": [failed]}])]))
     assert error.value.status_code == 409
+
+
+def test_corrective_links_are_unambiguous_and_cannot_be_reassigned():
+    from server.schemas import Asset
+
+    task = dict(id="work", title="Repair", due="2027-01-04", created=30, followUpOf="inspection")
+    second = {**closed, "id": "second"}
+
+    def asset(orders):
+        return Asset(tag="F-01", system="HVAC", orders=orders)
+
+    assert asset([closed, task]).orders[-1].followUpOf == "inspection"
+    for orders in (
+        [task],
+        [task, closed],
+        [closed, task, {**task, "id": "dup"}],
+        [{**closed, "result": "passed"}, task],
+    ):
+        with pytest.raises(ValidationError):
+            asset(orders)
+    row = {"role": "owner", "studio": json.dumps({"marks": [pin([closed, second, task])]})}
+    for relink in ("second", None):
+        with pytest.raises(HTTPException) as exc:
+            protect_records(row, Studio(marks=[pin([closed, second, {**task, "followUpOf": relink}])]))
+        assert exc.value.status_code == 409

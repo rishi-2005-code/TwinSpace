@@ -57,6 +57,8 @@ def protect_records(row, studio: Studio):
             new = entries.get(order["id"])
             if new is None or new["created"] != order["created"]:
                 raise HTTPException(409, "Work records cannot be removed or reassigned.")
+            if order.get("followUpOf") != new["followUpOf"]:
+                raise HTTPException(409, "Corrective work cannot be relinked.")
             if order["status"] == "closed" and new != WorkOrder.model_validate(order).model_dump(
                 mode="json"
             ):

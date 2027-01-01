@@ -68,6 +68,7 @@ class WorkOrder(Data):
     result: Literal["passed", "repaired", "attention"] | None = None
     resolution: str = Field(default="", max_length=800)
     interval: int = Field(default=0, ge=0, le=3650)
+    followUpOf: Id | None = None
     checks: list[InspectionItem] = Field(default_factory=list, max_length=12)
 
     @model_validator(mode="after")
@@ -104,6 +105,21 @@ class Asset(Data):
     owner: Short = ""
     criticality: Priority = "normal"
     orders: list[WorkOrder] = Field(default_factory=list, max_length=250)
+
+    @model_validator(mode="after")
+    def follow_up_links(self):
+        # A parent precedes its single direct successor. Later failures may form a chain.
+        eligible = set()
+        for order in self.orders:
+            if order.followUpOf is not None:
+                if order.followUpOf not in eligible:
+                    raise ValueError(
+                        "Corrective work requires a distinct earlier follow-up finding on this asset"
+                    )
+                eligible.remove(order.followUpOf)
+            if order.result == "attention":
+                eligible.add(order.id)
+        return self
 
 
 class Pin(Data):
