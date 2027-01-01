@@ -1,6 +1,7 @@
 """Same-origin web studio, API and single-process reconstruction scheduler."""
 
 import asyncio
+import sqlite3
 from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
@@ -21,6 +22,7 @@ async def lifespan(app):
         jobs = Queue()
         app.state.jobs = jobs
         task = asyncio.create_task(jobs.loop())
+        app.state.scheduler = task
         try:
             yield
         finally:
@@ -73,6 +75,19 @@ async def invalid(_request, exc):
 @app.get("/api/health")
 def health():
     return {"status": "ok", "app": "TwinSpace"}
+
+
+@app.get("/api/ready")
+def ready(request: Request):
+    """Report dependencies without leaking paths, queue data or project identifiers."""
+    try:
+        with store.connect() as db:
+            db.execute("SELECT 1 FROM projects LIMIT 1").fetchone()
+        if not request.app.state.scheduler.done() and store.storage_available():
+            return {"status": "ready"}
+    except (OSError, sqlite3.Error):
+        pass
+    return JSONResponse({"status": "unavailable"}, status_code=503)
 
 
 app.include_router(accounts.router)

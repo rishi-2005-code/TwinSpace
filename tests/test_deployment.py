@@ -121,3 +121,11 @@ def test_disk_reserve_refuses_build_and_preserves_existing_work(client, monkeypa
     assert response.status_code == 507
     assert client.get("/api/projects/" + pid).is_success
     assert len(client.get("/api/workspace").json()["projects"]) == 1
+
+
+def test_readiness_is_separate_from_liveness(client, monkeypatch):
+    assert client.get("/api/ready").json() == {"status": "ready"}
+    monkeypatch.setattr(config, "RESERVE_BYTES", 2**63)
+    response = client.get("/api/ready")
+    assert response.status_code == 503 and response.json() == {"status": "unavailable"}
+    assert client.get("/api/health").status_code == 200
