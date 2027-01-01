@@ -1,3 +1,4 @@
+import { suggestedRooms } from "./walk/rooms"
 import { inspectionTemplate } from "./operations/inspection"
 import { addDays, isoDay } from "./operations/records"
 import data from "./samples.json"
@@ -123,7 +124,13 @@ export const examples: Twin[] = scenes.map(([id, name, category, annotations]) =
     sample: true,
     error: null,
     photos: [],
-    studio: { scale, unit: "m", marks, views: id === "foundry" ? inspectionRoute(marks) : [] },
+    studio: {
+      rooms: suggestedRooms({ category }),
+      scale,
+      unit: "m",
+      marks,
+      views: id === "foundry" ? inspectionRoute(marks) : [],
+    },
     result: {
       mode: "example",
       registered: 0,

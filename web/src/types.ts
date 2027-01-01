@@ -1,3 +1,4 @@
+import type { Room } from "./walk/rooms"
 import { onDevice, localLinks } from "./browser/urls"
 
 export type Vec = [number, number, number]
@@ -102,7 +103,13 @@ export type SavedView = {
   layers: Layers
   mode: Mode
 }
-export type Studio = { views?: SavedView[]; marks: Mark[]; scale: number | null; unit: "m" | "ft" }
+export type Studio = {
+  rooms?: Room[]
+  views?: SavedView[]
+  marks: Mark[]
+  scale: number | null
+  unit: "m" | "ft"
+}
 export type Twin = {
   id: string
   name: string
