@@ -127,7 +127,45 @@ export function tables(twin: Twin, sensors: Sensors) {
       .filter((m): m is Pin => m.kind === "pin" && m.state !== "sensor" && !m.asset)
       .map((m) => [m.label, m.state, m.body, location(m.a)]),
   }
-  return { assets: assetsTable, work, inspections, readings, history, measurements, notes }
+  const views: Table = {
+    heading: "Inspection route",
+    labels: [
+      "Stop",
+      "View",
+      "Mode",
+      "Section",
+      "Visible layers",
+      "Camera XYZ",
+      "Target XYZ",
+      "Up vector",
+      "Field of view (deg)",
+      "Aspect ratio",
+      "View ID",
+    ],
+    rows: (studio.views ?? []).map((v, i) => [
+      i + 1,
+      v.name,
+      v.mode,
+      v.section
+        ? v.section.axis.toUpperCase() +
+          " " +
+          Number((v.section.value * 100).toFixed(2)) +
+          "%" +
+          (v.section.flipped ? " flipped" : "")
+        : "None",
+      Object.entries(v.layers)
+        .filter(([, on]) => on)
+        .map(([name]) => name)
+        .join(", ") || "None",
+      location(v.camera.position),
+      location(v.camera.target),
+      location(v.camera.up),
+      v.camera.fov,
+      v.camera.aspect,
+      v.id,
+    ]),
+  }
+  return { assets: assetsTable, work, inspections, readings, history, measurements, notes, views }
 }
 
 // Treat text fields as data even when opened by spreadsheet software.
@@ -177,7 +215,7 @@ function tableHTML(table: Table, omit: number[] = []) {
     : ""
 }
 export function report(twin: Twin, sensors: Sensors, issued = new Date()) {
-  const { assets, work, inspections, readings, measurements, notes } = tables(twin, sensors)
+  const { assets, work, inspections, readings, measurements, notes, views } = tables(twin, sensors)
   const { gap, notes: checks } = coverage(twin)
   const r = twin.result!
   const s = summary(twin, sensors)
@@ -215,7 +253,7 @@ export function report(twin: Twin, sensors: Sensors, issued = new Date()) {
  <section>${stats.map(([n, label]) => "<div><b>" + n + "</b>" + label + "</div>").join("")}</section>
  <aside>${info.map(([value, label]) => "<span><small>" + label + "</small>" + html(value) + "</span>").join("")}</aside>
  <ul>${checks.map((t) => "<li>" + html(t) + "</li>").join("")}</ul>
- ${tableHTML(assets, [7])}${tableHTML(work, [9, 11, 12])}${tableHTML(inspections, [6, 7])}${tableHTML(readings)}${tableHTML(measurements)}${tableHTML(notes)}
+ ${tableHTML(assets, [7])}${tableHTML(work, [9, 11, 12])}${tableHTML(inspections, [6, 7])}${tableHTML(readings)}${tableHTML(measurements)}${tableHTML(notes)}${tableHTML(views, [5, 6, 7, 8, 9, 10])}
  <footer>Photographic geometry is an estimate. Check critical dimensions and equipment condition on site. Camera gaps describe viewpoints around the center. Sensor readings and work records cover this project only. Revision ${html(twin.revision)}.</footer></body></html>`
 }
 export function downloadReport(twin: Twin, sensors: Sensors) {

@@ -778,3 +778,13 @@ test("Northline inspection stops point at the equipment referenced by the sample
     assert.deepEqual(savedView(v).camera.target, north.studio.marks[i].a),
   )
 })
+
+test("print routes keep the ordered names and section cut while CSV carries actual camera data", () => {
+  const site = { ...model, studio: { ...model.studio, views: [dockView] } }
+  const route = tables(site, {}).views
+  assert.deepEqual(route.rows[0].slice(0, 4), [1, dockView.name, "model", "X 41% flipped"])
+  assert(csv(route).includes('"2.0000 / 3.0000 / 5.0000"'))
+  const page = report(site, {})
+  assert(page.includes("Inspection route") && page.includes(dockView.name))
+  assert(!page.includes("Up vector"))
+})
