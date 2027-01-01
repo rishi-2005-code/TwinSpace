@@ -32,3 +32,22 @@ test("room edits preserve identity, respect capture boundaries and leave saved l
     ),
   )
 })
+const { floorPlan, arrival, currentRoom, inside, local, start } = await import("../src/walk/plan.ts")
+test("asymmetric floor plans keep every doorway connected to the same lobby", () => {
+  const rooms = Array.from({ length: 23 }, (_, i) => ({
+    ...newRoom(),
+    width: 5 + (i % 7),
+    depth: 5 + (i % 10),
+  }))
+  const plan = floorPlan(rooms)
+  assert.equal(currentRoom(plan, start), null)
+  for (const s of plan.suites) {
+    assert.equal(currentRoom(plan, arrival(s))?.room.id, s.room.id)
+    const door = local(s, 0, s.room.depth / 2)
+    assert(Math.hypot(door.x - s.door.x, door.z - s.door.z) < 1e-8)
+    for (let i = 0; i <= 20; i++) {
+      const p = { x: ((s.door.x - s.sign) * i) / 20, z: s.z }
+      assert(!plan.walls.some((w) => inside(w, p, 0.3)))
+    }
+  }
+})
