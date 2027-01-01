@@ -604,3 +604,33 @@ test("CSV input tracks physical lines through quoted notes, rejects binary data 
   await assert.rejects(readSheet(new Blob([new Uint8Array([255])])), /UTF-8/)
   await assert.rejects(readSheet(new Blob(["a".repeat(maxBytes + 1)])), /2 MiB/)
 })
+
+test("register review validates tag identity, coordinates, permissions and preserves sensor precision", async () => {
+  const { reviewRegister } = await import("../src/operations/register.ts")
+  const site = { ...model, id: "live", status: "ready" }
+  const sheet = csv(tables(site, {}).assets)
+  const plan = reviewRegister(site, sheet)
+  assert.equal(plan.errors.length, 0)
+  assert.equal(plan.rows[0].action, "unchanged")
+  assert.equal(plan.rows[0].at, pump.a)
+  const update = reviewRegister(
+    site,
+    'Tag,Zone,Notes\nahu-1,Bay 2,"New, west"\nP-9,Storage,test\nAHU-1,,',
+  )
+  assert.deepEqual(
+    update.errors.map((e) => e.line),
+    [3, 4],
+  )
+  assert.deepEqual(update.rows[0].changes, ["Notes", "Zone"])
+  assert.equal(update.rows[0].draft.low, pump.low)
+  assert.equal(update.rows[0].draft.asset.orders, pump.asset.orders)
+  assert.equal(update.rows[0].draft.asset.tag, pump.asset.tag)
+  assert.throws(() => reviewRegister({ ...site, role: "viewer" }, sheet), /edit access/)
+  assert.throws(() => reviewRegister(site, "Tag,TAG\nA,A"), /only once/)
+  for (const xyz of ["9 / 4 / 2", "1/2/", "1/2/3/4", "/2/3", "1/Nan/3", "0x1/2/3"]) {
+    const plan = reviewRegister(site, "Tag,Asset,Model XYZ\nNEW,Fan," + xyz)
+    assert.equal(plan.errors.length, 1)
+  }
+  assert.equal(reviewRegister(site, "Asset,Tag,Model XYZ\nFan,new,1 / -2 / 3").rows[0].action, "create")
+  assert.equal(reviewRegister(site, "Tag,Model XYZ\nAHU-1,1/2/0").errors.length, 1)
+})
