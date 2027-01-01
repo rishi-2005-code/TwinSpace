@@ -21,3 +21,6 @@ test-results/
 *.log
 
 site-dist/
+
+# Portable backups contain site photos and operational records.
+*.twinspace

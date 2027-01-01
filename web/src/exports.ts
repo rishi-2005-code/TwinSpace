@@ -1,9 +1,10 @@
+import { api } from "./api"
 import { asset, saveFile, titleFile, type Twin } from "./types"
 
-export type ExportKind = "glb" | "ply" | "json" | "png"
+export type ExportKind = "glb" | "ply" | "json" | "png" | "twinspace" | "ifc"
 export function metadata(p: Twin) {
   return {
-    format: "TwinSpace/1",
+    format: "TwinSpace/2",
     name: p.name,
     category: p.category,
     created: p.created || null,
@@ -58,16 +59,42 @@ export function plyExport(bytes: ArrayBuffer, p: Twin) {
   return new Blob([bytes], { type: "application/octet-stream" })
 }
 
+async function exportBIM(twin: Twin, bytes: ArrayBuffer) {
+  if (!twin.studio.scale) throw new Error("Set the model scale before exporting IFC.")
+  const worker = new Worker(new URL("./operations/ifc.worker.ts", import.meta.url), { type: "module" })
+  try {
+    return await new Promise<Blob>((resolve, reject) => {
+      worker.onerror = () =>
+        reject(new Error("The IFC export could not finish. Try a device with more memory."))
+      worker.onmessage = ({ data }) => (data.blob ? resolve(data.blob) : reject(new Error(data.error)))
+      worker.postMessage({ twin, bytes }, [bytes])
+    })
+  } finally {
+    worker.terminate()
+  }
+}
+
 export async function exportProject(p: Twin, kind: ExportKind, snapshot: () => Promise<Blob>) {
   let blob: Blob
-  if (kind === "png") blob = await snapshot()
+  if (kind === "twinspace") {
+    const { createArchive } = await import("./backup/format")
+    blob = await createArchive(p, await api.sensors(p.id, true))
+    const current = await api.get(p.id)
+    if (current.revision !== p.revision)
+      throw new Error("This twin changed while exporting. Reopen it and retry.")
+  } else if (kind === "png") blob = await snapshot()
   else if (kind === "json")
     blob = new Blob([JSON.stringify(metadata(p), null, 2)], { type: "application/json" })
   else {
-    const response = await fetch(asset(p, kind === "glb" ? "model.glb" : "cloud.ply"))
+    const response = await fetch(asset(p, kind === "ply" ? "cloud.ply" : "model.glb"))
     if (!response.ok) throw new Error("File unavailable. Refresh the project and try again.")
     const bytes = await response.arrayBuffer()
-    blob = kind === "glb" ? glbExport(bytes, p) : plyExport(bytes, p)
+    blob =
+      kind === "ifc"
+        ? await exportBIM(p, bytes)
+        : kind === "glb"
+          ? glbExport(bytes, p)
+          : plyExport(bytes, p)
   }
   saveFile(blob, titleFile(p) + "." + kind)
 }

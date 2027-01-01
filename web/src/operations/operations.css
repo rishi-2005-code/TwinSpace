@@ -1,0 +1,853 @@
+/* Site operations sit above the viewer so a record can link back to its exact 3D location. */
+.headerActions .opsButton {
+  display: inline-flex;
+  gap: 7px;
+  position: relative;
+}
+.opsButton em {
+  background: #fff0e8;
+  color: #b84414;
+  border-radius: 10px;
+  font:
+    600 11px/18px Inter,
+    sans-serif;
+  min-width: 18px;
+  padding: 0 4px;
+}
+.opsModal {
+  width: min(942px, calc(100vw - 32px));
+  max-height: min(920px, calc(100dvh - 28px));
+  scrollbar-width: thin;
+}
+.opsModal .modalInner {
+  padding: 24px 28px 27px;
+}
+.opsModal .modalHeading {
+  margin-bottom: 18px;
+}
+.opsModal .modalHeading h2 {
+  letter-spacing: -0.6px;
+  font-size: 23px;
+}
+.opsModal .modalHeading p {
+  font-size: 14px;
+  margin-top: 5px;
+}
+.opsStats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.opsStats button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  text-align: left;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: #575b70;
+  box-shadow: 0 1px 3px #35375208;
+  min-height: 66px;
+  padding: 12px 14px;
+  letter-spacing: -0.1px;
+  font-size: 14px;
+  background: #fff;
+}
+.opsStats button:hover,
+.opsStats button[aria-pressed="true"] {
+  border-color: #bbaef6;
+  background: #f7f5ff;
+}
+.opsStats button b {
+  font-size: 21px;
+  color: var(--ink);
+  letter-spacing: -0.65px;
+}
+.opsStats button svg {
+  width: 18px;
+  height: 18px;
+  color: var(--violet);
+}
+.opsStats .attention svg,
+.opsStats .attention b {
+  color: #bc471b;
+}
+.opsTabs {
+  display: flex;
+  gap: 20px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  margin-top: 16px;
+  margin-bottom: 18px;
+}
+.opsTabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+  padding: 12px 1px 14px;
+  border-bottom: 2px solid transparent;
+  color: #616576;
+  font-size: 14px;
+  font-weight: 530;
+}
+.opsTabs button svg,
+.opsBar svg,
+.rowActions svg {
+  width: 16px;
+  height: 16px;
+}
+.opsTabs button[aria-pressed="true"] {
+  border-color: var(--violet);
+  color: var(--violet);
+}
+.opsTabs button:hover {
+  color: var(--strong);
+}
+.opsBar,
+.rowActions,
+.sectionHeading,
+.teamMember {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.opsBar {
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.opsBar .opsSearch {
+  position: relative;
+  flex: 1;
+  max-width: 400px;
+  margin-right: auto;
+}
+.opsBar .opsSearch :is(input) {
+  padding-left: 36px;
+  min-width: 150px;
+}
+.opsSearch svg {
+  position: absolute;
+  top: 11px;
+  left: 12px;
+  color: #74788b;
+}
+.opsBar select {
+  width: auto;
+  max-width: 163px;
+}
+.opsBar select,
+.opsBar button,
+.opsBar input {
+  font-size: 14px;
+  min-height: 38px;
+  height: 38px;
+}
+.opsTable {
+  font-size: 14px;
+  line-height: 1.42;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.opsTable .opsHead {
+  background: #f7f8fb;
+  color: #777b8d;
+  font-size: 12px;
+  font-weight: 555;
+  padding: 11px 15px;
+}
+.opsTable .opsRow,
+.opsTable .opsHead {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.75fr) 1.1fr 0.82fr 1.06fr 109px;
+  align-items: center;
+  gap: 12px;
+}
+.opsTable.taskList :is(.opsHead, .opsRow) {
+  grid-template-columns: 1.75fr 0.98fr 0.73fr 0.96fr 1fr;
+}
+.opsTable.signalList :is(.opsHead, .opsRow) {
+  grid-template-columns: 1.35fr 1.25fr 1.16fr 1fr 74px;
+}
+.opsRow > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.opsRow {
+  border-top: 1px solid #ececf1;
+  padding: 14px 15px;
+  text-align: left;
+  width: 100%;
+  font-weight: 460;
+  color: #44475b;
+}
+.opsRow small,
+.opsRow b {
+  display: block;
+}
+.opsRow b {
+  font-size: 14px;
+  letter-spacing: -0.01em;
+  font-weight: 600;
+  color: #292b3b;
+}
+.opsRow small {
+  font-size: 12.5px;
+  color: #757989;
+  margin-top: 3px;
+  font-weight: 440;
+}
+.opsRow .rowActions {
+  gap: 3px;
+}
+.opsRow .rowActions .iconButton {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+.opsRow .rowActions .iconButton:hover {
+  background: #eeeaff;
+  color: var(--strong);
+}
+.opsRow :is(.recordName, .dateLink) {
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: 14px;
+}
+.opsRow .recordName:hover b,
+.opsRow .dateLink:hover {
+  color: var(--violet);
+}
+.opsRow:hover {
+  background: #fafaff;
+}
+.priority {
+  display: inline-flex;
+  padding: 4px 8px;
+  font-size: 12px;
+  border-radius: 7px;
+  font-weight: 580;
+  text-transform: capitalize;
+}
+.level-low {
+  background: #e1f7ee;
+  color: #147351;
+}
+.level-normal {
+  background: #eaf0ff;
+  color: #3e5897;
+}
+.level-high {
+  background: #fff2d8;
+  color: #8e5304;
+}
+.level-critical {
+  background: #fee6e5;
+  color: #a52824;
+}
+.opsRow .alarm,
+.opsRow .alarm small,
+.opsRow .alert {
+  color: #bb421b;
+}
+.orderState {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  font-weight: 550;
+}
+.orderState svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.orderState.active {
+  color: #5b39cb;
+}
+.orderState.closed {
+  color: #107052;
+}
+.orderState svg:last-child {
+  margin-left: auto;
+  color: #767a8d;
+}
+.signal {
+  font-size: 12px;
+  color: #15765b;
+}
+.signal svg {
+  display: block;
+  width: 100%;
+  max-width: 130px;
+  height: 32px;
+}
+.opsEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 37px 22px;
+  text-align: center;
+  border: 1px dashed #d7d7e6;
+  background: #fbfbfe;
+  border-radius: 12px;
+  gap: 9px;
+}
+.opsEmpty > svg {
+  width: 30px;
+  height: 30px;
+  color: var(--violet);
+  margin-bottom: 5px;
+}
+.opsEmpty p {
+  max-width: 380px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.opsEmpty button {
+  margin-top: 6px;
+}
+.opsModal h3 {
+  font-size: 15px;
+  color: #303142;
+  letter-spacing: -0.28px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.orderEdit {
+  max-width: 610px;
+  margin: 0 auto;
+}
+.orderEdit h3 {
+  margin: 13px 0 19px;
+  font-size: 18px;
+}
+.orderEdit .orderStamp {
+  margin-top: 15px;
+  color: #6b6d80;
+  font-size: 12px;
+}
+.orderEdit .resolution,
+.assetBody,
+.qualityView {
+  padding: 16px;
+  border-radius: 12px;
+  background: #f8f8fc;
+  border: 1px solid #ededf6;
+  margin-top: 16px;
+  line-height: 1.6;
+}
+.orderEdit .resolution p {
+  white-space: pre-wrap;
+  margin-top: 8px;
+}
+.orderEdit footer,
+.rowActions {
+  flex-wrap: wrap;
+}
+.orderEdit fieldset:disabled :is(input, select) {
+  color: #414658;
+  background: #f8f9fc;
+  opacity: 1;
+}
+.markFields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.assetForm {
+  margin-top: 15px;
+}
+.modal .assetForm .assetChoice {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: #46405b;
+}
+.assetChoice input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--violet);
+}
+.assetChoice svg {
+  width: 17px;
+  color: var(--violet);
+}
+.assetBody label {
+  line-height: 1.3;
+}
+.assetBody .formRow {
+  grid-template-columns: 1fr 1fr;
+}
+.capturePanel {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 25px;
+}
+.qualityView {
+  margin-top: 0;
+  align-self: start;
+}
+.qualityView h3 span {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 450;
+}
+.qualityView .opsEmpty {
+  margin-top: 15px;
+}
+.qualityView p,
+.checkNote {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.captureMap {
+  display: block;
+  width: 100%;
+  margin: 15px 0;
+  background-image: radial-gradient(#d6d6e6 1px, transparent 1px);
+  background-size: 14px 14px;
+  background-color: white;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+.captureMap g {
+  cursor: pointer;
+}
+.captureMap g:is(:hover, :focus) circle {
+  fill: #2d1888;
+  stroke: #bbb1ff;
+  stroke-width: 3;
+}
+.checkNote {
+  display: flex;
+  gap: 8px;
+  margin: 13px 0;
+  align-items: flex-start;
+}
+.checkNote svg {
+  color: #c77715;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.capturePanel .rowActions button {
+  font-size: 12px;
+}
+.reportOptions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.reportOptions .optionLine {
+  margin: 0;
+  height: 100%;
+}
+.opsModal .helper {
+  margin-top: 11px;
+}
+.sectionHeading,
+.teamMember {
+  justify-content: space-between;
+}
+.teamMember {
+  border-bottom: 1px solid var(--border);
+  padding: 12px 0;
+}
+.teamMember select {
+  width: 115px;
+  margin-left: auto;
+}
+.teamGrant {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1.8fr 1fr auto;
+  align-items: end;
+  margin: 17px 0 11px;
+}
+.teamGrant .primary {
+  height: 41px;
+}
+.teamPanel h3 {
+  margin-top: 20px;
+}
+.teamPanel .sectionHeading h3 {
+  margin: 0;
+}
+.event {
+  border-bottom: 1px solid var(--border);
+  padding: 10px 0;
+  line-height: 1.6;
+}
+.event p {
+  font-size: 14px;
+  color: #373a4d;
+}
+.event small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.areaShape {
+  fill: #7254ee26;
+  stroke: #6643e3;
+  stroke-width: 2px;
+}
+.draftShape {
+  stroke-dasharray: 5 4;
+  fill: #5b46dd17;
+}
+.areaStats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 16px 0;
+}
+.areaStats > div {
+  background: #f6f4ff;
+  padding: 16px;
+  border-radius: 10px;
+}
+.areaStats strong {
+  display: block;
+  font-size: 20px;
+  color: #5e42d0;
+  margin-top: 5px;
+}
+.areaStats small {
+  color: var(--muted);
+}
+.world.area {
+  cursor: crosshair;
+}
+.pin.highlighted .pinCaption {
+  display: block;
+}
+.areaHint .textButton {
+  width: auto;
+  padding: 0 5px;
+}
+@media (max-width: 980px) {
+  .headerActions .opsButton span {
+    display: none;
+  }
+  .headerActions .opsButton em {
+    position: absolute;
+    top: 0;
+    right: -3px;
+    min-width: 15px;
+    font-size: 10px;
+    line-height: 15px;
+  }
+  .opsTabs {
+    gap: 14px;
+  }
+  .opsTabs button svg {
+    display: none;
+  }
+  .opsStats {
+    gap: 7px;
+  }
+  .opsStats button {
+    padding: 10px;
+    gap: 5px;
+  }
+}
+@media (max-width: 740px) {
+  .opsModal .modalInner {
+    padding: 18px;
+  }
+  .opsModal .modalHeading {
+    margin-bottom: 13px;
+  }
+  .opsModal .modalHeading h2 {
+    font-size: 20px;
+  }
+  .opsTabs {
+    gap: 18px;
+    margin: 10px 0 14px;
+  }
+  .opsStats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .opsStats button {
+    padding: 9px 10px;
+    min-height: 47px;
+    font-size: 12px;
+  }
+  .opsStats button b {
+    font-size: 17px;
+  }
+  .opsBar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .opsBar .opsSearch,
+  .opsBar select {
+    min-width: 0;
+    width: 100%;
+    max-width: none;
+  }
+  .opsBar .opsSearch :is(input) {
+    min-width: 0;
+  }
+  .opsBar .primary,
+  .opsBar .secondary {
+    font-size: 12px;
+    padding: 0 8px;
+  }
+  .opsTable {
+    border: 0;
+    overflow: visible;
+  }
+  .opsTable .opsHead {
+    display: none;
+  }
+  .opsTable .opsRow {
+    box-shadow: 0 1px 2px #39395309;
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    margin: 9px 0;
+    padding: 13px;
+    grid-template-columns: 1.5fr 1fr;
+    gap: 10px;
+  }
+  .opsRow .recordName,
+  .opsRow > span:first-child {
+    grid-column: 1/-1;
+  }
+  .opsRow .rowActions {
+    justify-content: flex-end;
+  }
+  .opsRow .orderState {
+    justify-content: flex-start;
+  }
+  .opsRow small {
+    font-size: 12px;
+  }
+  .capturePanel,
+  .reportOptions {
+    grid-template-columns: 1fr;
+  }
+  .teamGrant {
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+  }
+  .teamGrant button {
+    grid-column: 1/-1;
+  }
+  .orderEdit .formRow {
+    grid-template-columns: 1fr 1fr;
+  }
+  .opsModal .orderEdit footer {
+    gap: 5px;
+  }
+  .orderEdit footer button {
+    font-size: 12px;
+    padding: 0 9px;
+  }
+  .orderEdit footer button svg {
+    display: none;
+  }
+  .tools {
+    gap: 2px;
+  }
+  .tools .iconButton {
+    width: clamp(31px, 10.4vw, 41px);
+    height: 38px;
+  }
+  .tools .iconButton svg {
+    width: 18px;
+    height: 18px;
+  }
+  .tools i {
+    margin: 0 2px;
+  }
+}
+@media (max-width: 480px) {
+  .appHeader .headerActions {
+    gap: 4px;
+    padding-right: 8px;
+  }
+  .headerActions .opsButton {
+    padding: 7px;
+  }
+  .headerActions .newMobile span,
+  .headerActions .exportButton span {
+    display: none;
+  }
+  .headerActions :is(.exportButton, .newMobile) {
+    width: 33px;
+    height: 33px;
+    padding: 0;
+    justify-content: center;
+  }
+  .toolDock .toolHint.areaHint {
+    font-size: 12px;
+    padding: 4px 5px 4px 8px;
+    gap: 4px;
+  }
+  .areaHint .textButton {
+    font-size: 12px;
+  }
+  .opsBar .opsSearch {
+    grid-column: 1/-1;
+  }
+  .opsBar .primary {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 360px) {
+  .appHeader .brand {
+    font-size: 17px;
+  }
+  .appHeader .brand img {
+    width: 25px;
+    height: 25px;
+  }
+  .appHeader .headerActions {
+    gap: 2px;
+  }
+  .opsModal .modalInner {
+    padding: 13px;
+  }
+  .opsStats button {
+    padding: 8px;
+    font-size: 12px;
+  }
+  .opsStats button svg {
+    display: none;
+  }
+  .opsStats button {
+    grid-template-columns: 1fr auto;
+  }
+  .brandArea {
+    gap: 4px;
+    padding-left: 7px;
+  }
+  .headerActions .guideLink.opsButton {
+    padding: 4px;
+  }
+}
+.restoreLink {
+  margin-top: 14px;
+}
+.restorePicker {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  min-height: 106px;
+  border-radius: 12px;
+  background: var(--lavender);
+  border: 1px dashed #b5a8ef;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  color: var(--violet);
+  padding: 18px;
+  text-align: center;
+}
+.restorePicker:focus-within {
+  outline: 2px solid var(--violet);
+}
+.restorePicker input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  height: 100%;
+  width: 100%;
+  cursor: pointer;
+}
+.photoConcern {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  width: 21px;
+  height: 21px;
+  background: #ffe0aa;
+  color: #854819;
+  border-radius: 6px;
+}
+.photoConcern svg {
+  width: 14px;
+  height: 14px;
+}
+.photoReview {
+  background: #fff7ed;
+  color: #854517;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 10px 12px;
+  margin: 0 0 12px;
+  border-radius: 9px;
+}
+.photoReview summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.photoReview p {
+  margin: 6px 0;
+}
+.photoReview ul {
+  max-height: 88px;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.scaleChecks {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  line-height: 1.5;
+}
+.scaleChecks p {
+  font-size: 14px;
+  margin: 10px 0 14px;
+  color: #606374;
+}
+.scaleChecks .fitWarning {
+  color: #8b4819;
+}
+.scaleGrid {
+  display: grid;
+  grid-template-columns: minmax(90px, 1.5fr) 1fr 1fr 1fr;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.scaleGrid:first-of-type {
+  background: #f6f6fa;
+  border-radius: 9px 9px 0 0;
+}
+.scaleChecks .rowActions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.scaleChecks .rowActions svg {
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 600px) {
+  .scaleGrid {
+    font-size: 12px;
+    padding: 8px 2px;
+    grid-template-columns: 1fr 1fr 1fr 1fr;
+    gap: 4px;
+  }
+}

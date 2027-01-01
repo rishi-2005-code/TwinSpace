@@ -1,4 +1,4 @@
-import type { Change, Sensors, Twin, Workspace } from "./types"
+import type { Change, Sensors, Twin, Workspace, Member, Team, ActivityEntry } from "./types"
 
 import { onDevice } from "./browser/urls"
 const browser = onDevice ? import("./browser/store") : null
@@ -58,6 +58,10 @@ export function upload(form: FormData, progress: (percent: number) => void, abor
 }
 
 export const api = {
+  restore: (file: File) =>
+    browser
+      ? browser.then((b) => b.restore(file))
+      : Promise.reject(new Error("Restore backups in the on-device edition.")),
   workspace: () => (browser ? browser.then((b) => b.workspace()) : request<Workspace>("/workspace")),
   login: (action: "login" | "register", username: string, password: string) =>
     request("/account/" + action, "POST", { username, password }),
@@ -73,8 +77,18 @@ export const api = {
     browser
       ? browser.then((b) => b.job(id, action))
       : request<Twin>("/projects/" + id + "/" + action, "POST"),
-  sensors: (pid: string) =>
-    browser ? browser.then((b) => b.sensors(pid)) : request<Sensors>("/projects/" + pid + "/sensors"),
+  team: (id: string) => request<Team>("/projects/" + id + "/team"),
+  grant: (id: string, member: Member) =>
+    request<Member>("/projects/" + id + "/team/" + encodeURIComponent(member.username), "PUT", {
+      role: member.role,
+    }),
+  revoke: (id: string, username: string) =>
+    request<void>("/projects/" + id + "/team/" + encodeURIComponent(username), "DELETE"),
+  activity: (id: string) => request<ActivityEntry[]>("/projects/" + id + "/activity"),
+  sensors: (pid: string, full = false) =>
+    browser
+      ? browser.then((b) => b.sensors(pid))
+      : request<Sensors>("/projects/" + pid + "/sensors" + (full ? "?full=true" : "")),
   key: (pid: string, id: string, method = "POST") =>
     request<{ token: string }>("/projects/" + pid + "/sensors/" + id + "/key", method),
   record: (pid: string, id: string, value: number) =>

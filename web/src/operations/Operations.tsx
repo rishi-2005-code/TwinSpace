@@ -1,0 +1,604 @@
+import { useState } from "react"
+import {
+  Activity,
+  Camera,
+  Check,
+  ChevronRight,
+  ClipboardCheck,
+  ClipboardList,
+  Clock3,
+  Crosshair,
+  Download,
+  FileChartColumn,
+  FileText,
+  MapPinPlus,
+  Package,
+  Pencil,
+  Plus,
+  Radio,
+  Search,
+  Sheet,
+  TriangleAlert,
+  Users,
+  Wrench,
+} from "lucide-react"
+import { api } from "../api"
+import { onDevice } from "../browser/urls"
+import {
+  niceError,
+  systems,
+  type AssetPin,
+  type Order,
+  type Pin,
+  type Pose,
+  type Sensors,
+  type Studio,
+  type Twin,
+} from "../types"
+import { Icon, Modal, Spin } from "../ui"
+import { summary, isLate, dayLabel, condition, orderStates, outcomes, nextDue } from "./records"
+import { downloadCAD, downloadCSV, downloadReport, type TableId, tables } from "./reports"
+import { ScaleCheck } from "./ScaleCheck"
+import { CapturePanel } from "./CapturePanel"
+import { OrderEditor } from "./OrderEditor"
+import { TeamPanel } from "./TeamPanel"
+
+interface Props {
+  twin: Twin
+  sensors: Sensors
+  save: (studio: Studio) => Promise<void>
+  notify: (msg: string) => void
+  close: () => void
+  add: (sensor?: boolean) => void
+  edit: (pin: Pin) => void
+  focus: (pin: Pin) => void
+  camera: (p: Pose) => void
+  rebuild: () => void
+  calibrate: () => void
+}
+type View = "assets" | "work" | "sensors" | "quality" | "reports" | "team"
+const pages = [
+  ["assets", "Assets", Package],
+  ["work", "Work orders", ClipboardList],
+  ["sensors", "Sensors", Radio],
+  ["quality", "Scan quality", Camera],
+  ["reports", "Reports", FileChartColumn],
+  ["team", "Team & activity", Users],
+] as const
+const includes = (query: string, ...words: (string | undefined)[]) =>
+  words.join(" ").toLowerCase().includes(query.toLowerCase().trim())
+const priority = (p: string) => <span className={"priority level-" + p}>{p}</span>
+const tag = (p: Pin) => p.asset?.tag ?? "Sensor"
+function Signal({ pin, sensors }: { pin: Pin; sensors: Sensors }) {
+  const data = sensors[pin.id]?.history.slice(-32) ?? []
+  const status = condition(pin, sensors)
+  const range = data.map((r) => r.value)
+  const min = Math.min(...range),
+    max = Math.max(...range)
+  return (
+    <div className={"signal " + (status.alarm || status.stale ? "alert" : "")}>
+      {data.length > 1 ? (
+        <svg viewBox="0 0 124 36" role="img" aria-label={"Readings from " + min + " to " + max}>
+          <polyline
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            points={data
+              .map((r, i) =>
+                [
+                  (i * 120) / (data.length - 1) + 2,
+                  min === max ? 18 : 32 - ((r.value - min) / (max - min)) * 28,
+                ].join(","),
+              )
+              .join(" ")}
+          />
+        </svg>
+      ) : null}
+      <span>{status.label}</span>
+    </div>
+  )
+}
+function Empty({
+  title,
+  body,
+  button,
+  run,
+}: {
+  title: string
+  body: string
+  button?: string
+  run?: () => void
+}) {
+  return (
+    <div className="opsEmpty">
+      <ClipboardCheck />
+      <b>{title}</b>
+      <p>{body}</p>
+      {button && run && (
+        <button className="secondary" onClick={run}>
+          {button}
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function Operations(props: Props) {
+  const { twin, sensors, close, notify, add, edit, focus } = props
+  const [view, setView] = useState<View>("assets")
+  const [query, setQuery] = useState("")
+  const [filter, setFilter] = useState("")
+  const [draft, setDraft] = useState<{ pin: AssetPin; order?: Order } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const readOnly = twin.role === "viewer"
+  const { assets, orders, devices, open, overdue, alerts } = summary(twin, sensors)
+  const { marks } = twin.studio
+  function show(key: View, next = "") {
+    setDraft(null)
+    setView(key)
+    setQuery("")
+    setFilter(next)
+  }
+  const rows = assets.filter(
+    (p) =>
+      (!filter || p.asset.system === filter) &&
+      includes(query, p.label, p.asset.tag, p.asset.zone, p.asset.system, p.asset.owner, p.body),
+  )
+  const tickets = orders.filter(
+    ({ pin: p, order: o }) =>
+      (!filter ||
+        (filter === "overdue" && isLate(o)) ||
+        (filter === "pending" && o.status !== "closed") ||
+        filter === o.status) &&
+      includes(query, p.asset.tag, p.label, p.asset.zone, o.assignee, o.title, o.resolution),
+  )
+  const signals = devices.filter(
+    (p) =>
+      (!filter || alerts.includes(p)) && includes(query, p.asset?.tag, p.label, p.asset?.zone, p.unit),
+  )
+  const count = tables(twin, sensors)
+  const search = (hint: string) => (
+    <label className="opsSearch">
+      <Search />
+      <input
+        aria-label="Search records"
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={hint}
+      />
+    </label>
+  )
+  const noMatch = (
+    <Empty
+      title="No matching records"
+      body="Change your search or filter to see more."
+      button="Clear filters"
+      run={() => show(view)}
+    />
+  )
+  const link = (id: TableId, label: string) => (
+    <button
+      className="secondary"
+      disabled={busy || !count[id].rows.length}
+      onClick={() => void csvFrom(id)}
+    >
+      <Download />
+      {label}
+    </button>
+  )
+  async function csvFrom(id: TableId) {
+    try {
+      setBusy(true)
+      const data = id === "history" && !twin.sample ? await api.sensors(twin.id, true) : sensors
+      downloadCSV(twin, data, id)
+    } catch (e) {
+      notify(niceError(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const stats = [
+    {
+      name: "Assets",
+      icon: Package,
+      n: assets.length,
+      run: () => show("assets"),
+      active: view === "assets",
+    },
+    {
+      name: "Open work",
+      icon: Wrench,
+      n: open.length,
+      run: () => show("work", "pending"),
+      active: view === "work" && filter === "pending",
+    },
+    {
+      name: "Overdue",
+      icon: Clock3,
+      n: overdue.length,
+      run: () => show("work", "overdue"),
+      active: view === "work" && filter === "overdue",
+      warn: true,
+    },
+    {
+      name: "Sensor alerts",
+      icon: TriangleAlert,
+      n: alerts.length,
+      run: () => show("sensors", "alert"),
+      active: view === "sensors" && filter === "alert",
+      warn: true,
+    },
+  ]
+  return (
+    <Modal
+      className="opsModal"
+      title="Operations"
+      description={
+        twin.name +
+        (twin.sample
+          ? " · Sample records"
+          : readOnly
+            ? " · Viewer access"
+            : onDevice
+              ? " · On this device"
+              : " · " + (twin.role === "editor" ? "Editor" : "Owner"))
+      }
+      close={close}
+      locked={busy}
+    >
+      {draft ? (
+        <OrderEditor
+          initial={draft}
+          assets={assets}
+          studio={twin.studio}
+          save={props.save}
+          readOnly={readOnly}
+          busy={busy}
+          lock={setBusy}
+          back={() => show("work")}
+          done={(message) => {
+            show("work")
+            notify(message)
+          }}
+        />
+      ) : (
+        <>
+          <div className="opsStats">
+            {stats.map(({ name, icon: Symbol, n, run, active, warn }) => (
+              <button
+                key={name}
+                aria-pressed={active}
+                className={n && warn ? "attention" : ""}
+                onClick={run}
+              >
+                <Symbol />
+                <span>{name}</span>
+                <b>{n}</b>
+              </button>
+            ))}
+          </div>
+          <nav className="opsTabs" aria-label="Operations sections">
+            {pages.map(([key, label, Symbol]) =>
+              key === "team" && (twin.sample || onDevice) ? null : (
+                <button key={key} aria-pressed={key === view} onClick={() => show(key)}>
+                  <Symbol />
+                  {label}
+                </button>
+              ),
+            )}
+          </nav>
+          {view === "assets" && (
+            <>
+              <div className="opsBar">
+                {search("Search tags, owners or zones")}
+                <select
+                  aria-label="System filter"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                >
+                  <option value="">All systems</option>
+                  {systems.map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+                {link("assets", "CSV")}
+                {!readOnly && (
+                  <button className="primary" onClick={() => add()}>
+                    <MapPinPlus />
+                    Add asset
+                  </button>
+                )}
+              </div>
+              {assets.length === 0 ? (
+                <Empty
+                  title="Locate your first asset"
+                  body="Choose Add asset and pick its position in the model. Assign an equipment tag and a team to schedule inspections."
+                />
+              ) : !rows.length ? (
+                noMatch
+              ) : (
+                <div className="opsTable assetList">
+                  <div className="opsHead">
+                    <span>Asset / zone</span>
+                    <span>System / team</span>
+                    <span>Criticality</span>
+                    <span>Next due</span>
+                    <span>Actions</span>
+                  </div>
+                  {rows.map((p) => {
+                    const a = p.asset,
+                      due = nextDue(p),
+                      late = a.orders.some((o) => isLate(o))
+                    return (
+                      <div className="opsRow" key={p.id}>
+                        <button className="recordName" onClick={() => edit(p)}>
+                          <b>
+                            {a.tag} · {p.label}
+                          </b>
+                          <small>{a.zone || "No zone"}</small>
+                        </button>
+                        <div>
+                          <b>{a.system}</b>
+                          <small>{a.owner || "Unassigned"}</small>
+                        </div>
+                        <div>{priority(a.criticality)}</div>
+                        <button
+                          className={"dateLink " + (late ? "alarm" : "")}
+                          onClick={() => {
+                            show("work")
+                            setQuery(a.tag)
+                          }}
+                        >
+                          {due ? dayLabel(due) : "No open work"}
+                          <small>{late ? "Overdue" : a.orders.length + " work records"}</small>
+                        </button>
+                        <div className="rowActions">
+                          <Icon label={"Locate " + a.tag} onClick={() => focus(p)}>
+                            <Crosshair />
+                          </Icon>
+                          {!readOnly && (
+                            <>
+                              <Icon label={"Edit " + a.tag} onClick={() => edit(p)}>
+                                <Pencil />
+                              </Icon>
+                              <Icon
+                                label={"Create work order for " + a.tag}
+                                onClick={() => setDraft({ pin: p })}
+                              >
+                                <Plus />
+                              </Icon>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </>
+          )}
+          {view === "work" && (
+            <>
+              <div className="opsBar">
+                {search("Search work orders")}
+                <select
+                  aria-label="Work order status"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                >
+                  <option value="">All statuses</option>
+                  <option value="pending">All open work</option>
+                  <option value="overdue">Overdue</option>
+                  <option value="open">Open</option>
+                  <option value="active">In progress</option>
+                  <option value="closed">Closed</option>
+                </select>
+                {link("work", "CSV")}
+                {!readOnly && (
+                  <button
+                    className="primary"
+                    onClick={() => (assets.length ? setDraft({ pin: assets[0] }) : add())}
+                  >
+                    <Plus />
+                    {assets.length ? "New work order" : "Add asset"}
+                  </button>
+                )}
+              </div>
+              {!orders.length ? (
+                <Empty
+                  title="No scheduled work"
+                  body={
+                    assets.length
+                      ? "Add a work order to plan an inspection or a repair."
+                      : "Register an asset first to give every work order a location."
+                  }
+                />
+              ) : !tickets.length ? (
+                noMatch
+              ) : (
+                <div className="opsTable taskList">
+                  <div className="opsHead">
+                    <span>Work / asset</span>
+                    <span>Assignee</span>
+                    <span>Priority</span>
+                    <span>Due date</span>
+                    <span>Status</span>
+                  </div>
+                  {tickets.map(({ order: o, pin: p }) => (
+                    <button className="opsRow" key={o.id} onClick={() => setDraft({ pin: p, order: o })}>
+                      <span>
+                        <b>{o.title}</b>
+                        <small>
+                          {p.asset.tag} · {p.label}
+                        </small>
+                      </span>
+                      <span>{o.assignee || "Unassigned"}</span>
+                      <span>{priority(o.priority)}</span>
+                      <span className={isLate(o) ? "alarm" : ""}>
+                        {dayLabel(o.due)}
+                        {isLate(o) && <small>Overdue</small>}
+                      </span>
+                      <span className={"orderState " + o.status}>
+                        {o.status === "closed" && <Check />}
+                        {o.result ? outcomes[o.result] : orderStates[o.status]}
+                        <ChevronRight />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+          {view === "sensors" && (
+            <>
+              <div className="opsBar">
+                {search("Search sensors")}
+                <select
+                  aria-label="Sensor status"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                >
+                  <option value="">All sensors</option>
+                  <option value="alert">Alerts only</option>
+                </select>
+                {link("history", "Readings CSV")}
+              </div>
+              {!devices.length ? (
+                <Empty
+                  title="No sensors on this twin"
+                  body={
+                    twin.sample
+                      ? "Use a project built from your photos to track readings."
+                      : onDevice
+                        ? "Choose Sensor as a pin type to enter readings and track limits in this browser."
+                        : "Choose Sensor as a pin type. Record readings or issue a write key to a device."
+                  }
+                  button={twin.sample ? "Try a practice build" : "Add sensor pin"}
+                  run={twin.sample ? props.rebuild : readOnly ? undefined : () => add(true)}
+                />
+              ) : !signals.length ? (
+                noMatch
+              ) : (
+                <div className="opsTable signalList">
+                  <div className="opsHead">
+                    <span>Sensor</span>
+                    <span>Last reading</span>
+                    <span>Limits</span>
+                    <span>Trend / status</span>
+                    <span>Actions</span>
+                  </div>
+                  {signals.map((p) => {
+                    const { last } = condition(p, sensors)
+                    return (
+                      <div className="opsRow" key={p.id}>
+                        <button className="recordName" onClick={() => edit(p)}>
+                          <b>{p.label}</b>
+                          <small>
+                            {tag(p)} · {sensors[p.id]?.connected ? "Device key" : "Manual"}
+                          </small>
+                        </button>
+                        <div>
+                          <b>{last ? last.value + " " + p.unit : "—"}</b>
+                          <small>{last ? new Date(last.time).toLocaleString() : "Awaiting data"}</small>
+                        </div>
+                        <div>
+                          {p.low ?? "—"} to {p.high ?? "—"} {p.unit}
+                          <small>
+                            {p.staleMinutes
+                              ? "Stale after " + p.staleMinutes + " min"
+                              : "No freshness limit"}
+                          </small>
+                        </div>
+                        <Signal pin={p} sensors={sensors} />
+                        <div className="rowActions">
+                          <Icon label={"Locate " + p.label} onClick={() => focus(p)}>
+                            <Crosshair />
+                          </Icon>
+                          <Icon label={"Readings for " + p.label} onClick={() => edit(p)}>
+                            <Activity />
+                          </Icon>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </>
+          )}
+          {view === "quality" && (
+            <>
+              <CapturePanel
+                twin={twin}
+                camera={props.camera}
+                rebuild={props.rebuild}
+                calibrate={props.calibrate}
+              />
+              <ScaleCheck
+                studio={twin.studio}
+                save={props.save}
+                editable={!readOnly}
+                busy={busy}
+                lock={setBusy}
+              />
+            </>
+          )}
+          {view === "team" && !onDevice && !twin.sample && <TeamPanel twin={twin} />}
+          {view === "reports" && (
+            <>
+              <div className="reportOptions">
+                <button className="optionLine" onClick={() => downloadReport(twin, sensors)}>
+                  <FileText />
+                  <span>
+                    <b>Inspection report</b>
+                    <small>Open the HTML report in a browser to print or save as PDF.</small>
+                  </span>
+                  <Download />
+                </button>
+                <button
+                  className="optionLine"
+                  disabled={!marks.length}
+                  onClick={() => downloadCAD(twin)}
+                >
+                  <Sheet />
+                  <span>
+                    <b>CAD annotations · DXF</b>
+                    <small>
+                      Pins, distances and area outlines. Local Z-up coordinates in{" "}
+                      {twin.studio.scale === null ? "relative units" : "metres"}.
+                    </small>
+                  </span>
+                  <Download />
+                </button>
+                {(Object.keys(count) as TableId[]).map((id) => (
+                  <button
+                    key={id}
+                    className="optionLine"
+                    disabled={busy || !count[id].rows.length}
+                    onClick={() => void csvFrom(id)}
+                  >
+                    <Sheet />
+                    <span>
+                      <b>{count[id].heading} · CSV</b>
+                      <small>
+                        {id === "history"
+                          ? "All retained readings in UTC"
+                          : count[id].rows.length + " rows"}
+                      </small>
+                    </span>
+                    {busy ? <Spin /> : <Download />}
+                  </button>
+                ))}
+              </div>
+              <p className="helper">
+                Reports include all records on this twin, even when a table is filtered. Review site
+                details, names and notes before sharing.
+              </p>
+            </>
+          )}
+        </>
+      )}
+    </Modal>
+  )
+}

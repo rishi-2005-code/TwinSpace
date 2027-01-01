@@ -1,4 +1,4 @@
-"""Optional, owner-scoped time series and revocable, write-only sensor keys."""
+"""Optional, project-scoped time series and revocable, write-only sensor keys."""
 
 import hmac
 import json
@@ -7,6 +7,7 @@ import secrets
 from fastapi import APIRouter, Depends, Header, HTTPException
 
 from .accounts import user
+from .collaboration import accessible, activity
 from .projects import owned
 from .schemas import Reading
 from .store import connect, digest, now
@@ -45,6 +46,7 @@ def issue(pid: str, pin: str, owner: str = Depends(user)):
     with connect(write=True) as db:
         require_sensor(owned(db, owner, pid), pin)
         db.execute("INSERT OR REPLACE INTO ingests VALUES (?,?,?)", (pid, pin, digest(token)))
+        activity(db, pid, owner, "device", "Issued sensor write key")
     return {"token": token}
 
 
@@ -53,19 +55,22 @@ def revoke(pid: str, pin: str, owner: str = Depends(user)):
     with connect(write=True) as db:
         require_sensor(owned(db, owner, pid), pin)
         db.execute("DELETE FROM ingests WHERE project=? AND pin=?", (pid, pin))
+        activity(db, pid, owner, "device", "Revoked sensor write key")
 
 
 @router.post("/projects/{pid}/sensors/{pin}/values")
 def manual(pid: str, pin: str, reading: Reading, owner: str = Depends(user)):
     with connect(write=True) as db:
-        require_sensor(owned(db, owner, pid), pin)
-        return add(db, pid, pin, reading.value)
+        require_sensor(accessible(db, owner, pid, "editor"), pin)
+        result = add(db, pid, pin, reading.value)
+        activity(db, pid, owner, "reading", "Recorded a manual sensor reading")
+        return result
 
 
 @router.get("/projects/{pid}/sensors")
-def values(pid: str, owner: str = Depends(user)):
+def values(pid: str, owner: str = Depends(user), full: bool = False):
     with connect() as db:
-        row = owned(db, owner, pid)
+        row = accessible(db, owner, pid)
         keys = {r[0] for r in db.execute("SELECT pin FROM ingests WHERE project=?", (pid,))}
         result = {}
         for mark in json.loads(row["studio"])["marks"]:
@@ -74,8 +79,8 @@ def values(pid: str, owner: str = Depends(user)):
             pin = mark["id"]
             history = db.execute(
                 """SELECT time,value FROM readings WHERE project=? AND pin=?
-                                    ORDER BY id DESC LIMIT 64""",
-                (pid, pin),
+                                    ORDER BY id DESC LIMIT ?""",
+                (pid, pin, 1000 if full else 64),
             )
             result[pin] = {"connected": pin in keys, "history": [dict(v) for v in history][::-1]}
         return result

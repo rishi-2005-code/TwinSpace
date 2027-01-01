@@ -22,6 +22,8 @@ import {
   Minimize2,
   Minus,
   Orbit,
+  Pentagon,
+  Undo2,
   Plus,
   Radio,
   RotateCcw,
@@ -33,7 +35,6 @@ import {
 import { api } from "../api"
 import {
   distance,
-  formatDistance,
   niceError,
   saveFile,
   titleFile,
@@ -51,9 +52,14 @@ import {
 import { Icon, Spin } from "../ui"
 import { MarkDialog, readingAlarm } from "./Marks"
 import { PanelContent, type Panel } from "./Panels"
+import { AreaDialog } from "../operations/AreaDialog"
+import { polygon, corners, measureText } from "../operations/geometry"
+import { newAsset, isLate, isStale } from "../operations/records"
+import { Operations } from "../operations/Operations"
 import { World } from "./World"
 
 export interface ViewerHandle {
+  operations: () => void
   snapshot: () => Promise<Blob>
 }
 interface Props {
@@ -114,7 +120,7 @@ function move(el: HTMLElement, x: number, y: number, show: boolean) {
   el.style.transform = "translate(" + x + "px," + y + "px)"
   el.style.visibility = show ? "visible" : "hidden"
 }
-function projectOverlay(el: HTMLDivElement, w: World, marks: Mark[], start: Vec | null) {
+function projectOverlay(el: HTMLDivElement, w: World, marks: Mark[], start: Vec | null, outline: Vec[]) {
   const rot = w.camera.matrixWorldInverse.elements
   axes.forEach(([_, axis], i) => {
     const arm = el.querySelector<SVGLineElement>("#arm" + axis)!
@@ -125,12 +131,29 @@ function projectOverlay(el: HTMLDivElement, w: World, marks: Mark[], start: Vec 
     arm.setAttribute("y2", String(y))
     cap.setAttribute("transform", "translate(" + x + " " + y + ")")
   })
+  function boundary(id: string, points: Vec[]) {
+    const shape = el.querySelector<SVGPolygonElement>("#" + id)
+    if (!shape) return false
+    const coords = points.map((p) => w.project(p))
+    const visible = coords.every((p) => p.visible)
+    shape.style.visibility = visible ? "visible" : "hidden"
+    shape.setAttribute("points", coords.map((p) => p.x + "," + p.y).join(" "))
+    return visible
+  }
+  if (outline.length) boundary("draftArea", outline)
   for (const mark of marks) {
     const node = el.querySelector<HTMLElement>("#mark-" + mark.id)
     if (!node) continue
     const a = w.project(mark.a)
     if (mark.kind === "pin") move(node, a.x, a.y, a.visible)
-    else {
+    else if (mark.kind === "area") {
+      const points = corners(mark)
+      const visible = boundary("zone-" + mark.id, points)
+      const center: Vec = [0, 0, 0]
+      for (const p of points) for (let k = 0; k < 3; k++) center[k] += p[k] / points.length
+      const pos = w.project(center)
+      move(node, pos.x, pos.y, pos.visible && visible)
+    } else {
       const b = w.project(mark.b)
       move(node, (a.x + b.x) / 2, (a.y + b.y) / 2, a.visible && b.visible)
       const line = el.querySelector<SVGLineElement>("#line-" + mark.id)
@@ -166,6 +189,12 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
   const [retry, setRetry] = useState(0)
   const [selected, setSelected] = useState<Mark | null>(null)
   const [start, setStart] = useState<Vec | null>(null)
+  const [outline, setOutline] = useState<Vec[]>([])
+  const [ops, setOps] = useState(false)
+  const [placingSensor, setPlacingSensor] = useState(false)
+  const [placingAsset, setPlacingAsset] = useState(false)
+  const [highlight, setHighlight] = useState("")
+  const readOnly = twin.role === "viewer"
   const [expanded, setExpanded] = useState(false)
   const [sensors, setSensors] = useState<Sensors>({})
   const scope = useRef<HTMLElement>(null)
@@ -194,29 +223,67 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
     }
   }, [sensorIds, sensorRefresh])
 
-  const activate = (next: Tool) => {
+  const activate = (next: Tool, asset = false) => {
+    if (readOnly && next !== "pan" && next !== "orbit") {
+      notify("This twin is shared with view access.")
+      return
+    }
+    setOutline([])
+    setPlacingSensor(false)
+    setPlacingAsset(asset)
+    setHighlight("")
     setPanel(null)
     setTool(next)
     setStart(null)
     if (next !== "orbit" && next !== "pan" && !layers.pins) setLayers({ ...layers, pins: true })
   }
   function togglePanel(next: Panel) {
+    setOutline([])
+    setPlacingAsset(false)
     setPanel((old) => (old === next ? null : next))
     setTool("orbit")
     setStart(null)
   }
+  function finishArea() {
+    const check = polygon(outline)
+    if (check.error) {
+      notify(check.error)
+      return
+    }
+    setSelected({
+      kind: "area",
+      id: uuid(),
+      label: "Area " + (1 + marks.filter((m) => m.kind === "area").length),
+      a: outline[0],
+      points: outline.slice(1),
+    })
+  }
   const pick = (a: Vec | null) => {
+    if (readOnly) return
     if (!a) {
       notify("Choose a point on the model.")
+      return
+    }
+    if (tool === "area") {
+      if (outline.length >= 64) {
+        notify("Finish this outline or undo a corner.")
+        return
+      }
+      if (outline.some((p) => distance(p, a) < 0.001)) {
+        notify("Choose a different corner or finish the area.")
+        return
+      }
+      setOutline([...outline, a])
       return
     }
     if (tool === "pin") {
       setSelected({
         kind: "pin",
+        asset: placingAsset ? newAsset() : undefined,
         id: uuid(),
         label: "",
         body: "",
-        state: "info",
+        state: placingSensor ? "sensor" : "info",
         low: null,
         high: null,
         a,
@@ -241,7 +308,7 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
     }
   }
   const frame = (w: World) => {
-    if (overlay.current) projectOverlay(overlay.current, w, marks, start)
+    if (overlay.current) projectOverlay(overlay.current, w, marks, outline[0] ?? start, outline)
   }
   const state = useRef({ frame, pick })
   useLayoutEffect(() => {
@@ -280,12 +347,16 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
   useImperativeHandle(
     ref,
     () => ({
+      operations: () => {
+        activate("orbit")
+        setOps(true)
+      },
       snapshot: async () => {
         if (!ready || !world.current) throw new Error("Wait for the model to load.")
         return world.current.snapshot()
       },
     }),
-    [ready],
+    [ready, readOnly],
   )
   async function saveSnapshot() {
     if (!world.current || !ready) return
@@ -317,6 +388,17 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
           break
         case "p":
           activate("pin")
+          break
+        case "a":
+          activate("area")
+          break
+        case "backspace":
+          if (tool !== "area") return
+          setOutline((old) => old.slice(0, -1))
+          break
+        case "enter":
+          if (tool !== "area" || (e.target as HTMLElement).closest("button")) return
+          finishArea()
           break
         case "m":
           activate("measure")
@@ -367,7 +449,7 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
     activate("orbit")
     setPanel("section")
   }
-  const activeTool = tool === "measure" || tool === "scale" || tool === "pin"
+  const activeTool = tool === "area" || tool === "measure" || tool === "scale" || tool === "pin"
   const r = twin.result!
   return (
     <main className={"viewer" + (expanded ? " expanded" : "")} ref={scope} aria-label="3D viewer">
@@ -389,6 +471,26 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
                 <circle cx="3.5" cy="3.5" r="2.4" fill="white" stroke="#6946ee" />
               </marker>
             </defs>
+            {outline.length > 0 && (
+              <polygon
+                id="draftArea"
+                className="areaShape draftShape"
+                markerMid="url(#endpoint)"
+                markerEnd="url(#endpoint)"
+              />
+            )}
+            {marks.map(
+              (m) =>
+                m.kind === "area" && (
+                  <polygon
+                    key={m.id}
+                    id={"zone-" + m.id}
+                    className="areaShape"
+                    markerMid="url(#endpoint)"
+                    markerStart="url(#endpoint)"
+                  />
+                ),
+            )}
             {marks.map(
               (m) =>
                 m.kind === "distance" && (
@@ -408,13 +510,23 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
           layers.pins &&
           marks.map((m) => {
             const last = sensors[m.id]?.history.at(-1)
-            const alarm = m.kind === "pin" && last && readingAlarm(m, last.value)
-            const label = m.kind === "pin" ? m.label : formatDistance(m, twin.studio)
+            const alarm =
+              m.kind === "pin" &&
+              ((last && (readingAlarm(m, last.value) || isStale(m, last))) ||
+                m.asset?.orders.some((o) => isLate(o)))
+            const label = m.kind === "pin" ? m.label : measureText(m, twin.studio)
             return (
               <div key={m.id} id={"mark-" + m.id} className="anchor">
                 <button
                   aria-label={m.kind === "pin" ? m.label : m.label + " · " + label}
-                  className={m.kind === "pin" ? "pin " + m.state + (alarm ? " warn" : "") : "lengthChip"}
+                  className={
+                    m.kind === "pin"
+                      ? "pin " +
+                        m.state +
+                        (alarm ? " warn" : "") +
+                        (highlight === m.id ? " highlighted" : "")
+                      : "lengthChip"
+                  }
                   onClick={() => {
                     activate("orbit")
                     setSelected(m)
@@ -425,6 +537,7 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
                     <>
                       {m.state === "sensor" && <Radio />}
                       <span className={"pinCaption " + (last ? "reading" : "")}>
+                        {m.asset ? m.asset.tag + " · " : ""}
                         {m.label}
                         {last ? " · " + last.value + " " + m.unit : ""}
                       </span>
@@ -436,7 +549,7 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
               </div>
             )
           })}
-        {start && <span className="firstPoint" />}
+        {(start || outline.length > 0) && <span className="firstPoint" />}
         <svg className="axes" viewBox="0 0 84 84" aria-label="View axes">
           {axes.map(([_, axis, stroke]) => (
             <line
@@ -575,11 +688,37 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
         </div>
       </div>
       <div className="toolDock">
-        {activeTool && (
+        {tool === "area" && (
+          <div className="toolHint areaHint surface">
+            <span>
+              {outline.length === 0
+                ? "Pick corners around a surface"
+                : outline.length + " of 64 corners"}
+            </span>
+            <Icon
+              label="Undo last corner"
+              disabled={!outline.length}
+              onClick={() => setOutline((old) => old.slice(0, -1))}
+            >
+              <Undo2 />
+            </Icon>
+            <button className="textButton" disabled={outline.length < 3} onClick={finishArea}>
+              Finish area
+            </button>
+            <Icon label="Exit tool" onClick={() => activate("orbit")}>
+              <X />
+            </Icon>
+          </div>
+        )}
+        {activeTool && tool !== "area" && (
           <div className="toolHint surface">
             <span>
               {tool === "pin"
-                ? "Pick a surface to place a pin"
+                ? placingSensor
+                  ? "Pick a surface to locate the sensor"
+                  : placingAsset
+                    ? "Pick a surface to locate the asset"
+                    : "Pick a surface to place a pin"
                 : (tool === "scale" ? "Set scale · " : "") +
                   (start ? "Pick the second point" : "Pick the first point")}
             </span>
@@ -601,6 +740,7 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
           </Icon>
           <i />
           <Icon
+            disabled={readOnly}
             active={tool === "measure" || tool === "scale"}
             label="Measure (M)"
             onClick={() => activate(tool === "measure" ? "orbit" : "measure")}
@@ -608,6 +748,15 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
             <Ruler />
           </Icon>
           <Icon
+            label="Measure area (A)"
+            disabled={readOnly}
+            active={tool === "area"}
+            onClick={() => activate(tool === "area" ? "orbit" : "area")}
+          >
+            <Pentagon />
+          </Icon>
+          <Icon
+            disabled={readOnly}
             active={tool === "pin"}
             label="Add pin (P)"
             onClick={() => activate(tool === "pin" ? "orbit" : "pin")}
@@ -668,7 +817,56 @@ export default function Viewer({ twin, onSave, rebuild, rename, notify, help, re
           )}
         </div>
       )}
-      {selected && (
+      {ops && (
+        <Operations
+          twin={twin}
+          sensors={sensors}
+          save={onSave}
+          notify={notify}
+          close={() => setOps(false)}
+          add={(sensor = false) => {
+            setOps(false)
+            activate("pin", !sensor)
+            setPlacingSensor(sensor)
+          }}
+          edit={(pin) => {
+            setOps(false)
+            setSelected(pin)
+          }}
+          focus={(pin) => {
+            setOps(false)
+            setSection(null)
+            setHighlight(pin.id)
+            setLayers({ ...layers, pins: true })
+            world.current?.focus(pin.a)
+          }}
+          camera={(camera) => {
+            setOps(false)
+            setSection(null)
+            world.current?.pose(camera)
+          }}
+          rebuild={() => {
+            setOps(false)
+            rebuild()
+          }}
+          calibrate={() => {
+            setOps(false)
+            activate("scale")
+          }}
+        />
+      )}
+      {selected?.kind === "area" && (
+        <AreaDialog
+          area={selected}
+          twin={twin}
+          save={onSave}
+          close={() => {
+            setSelected(null)
+            activate("orbit")
+          }}
+        />
+      )}
+      {selected && selected.kind !== "area" && (
         <MarkDialog
           mark={selected}
           twin={twin}

@@ -1,0 +1,81 @@
+# TwinSpace operations guide
+
+[Open the public studio](https://twinspace-studio.ornatemerit16.chatgpt.site) and select **Northline Works → Operations** to try a sample factory register. The assets, work orders and dates in this sample are illustrative. Resetting the example discards local sample edits.
+
+## Choose where to run
+
+| Capability | Public studio | Self-hosted server |
+| --- | --- | --- |
+| Reconstruction | Local browser worker | CPU worker on your server |
+| Projects and photos | Current browser profile | Server volume, private by default |
+| Equipment, measurements, maintenance and reports | Yes | Yes |
+| Readings | Manual | Manual and authenticated device submissions |
+| Team roles and activity | No | Existing accounts on the same installation |
+| Portable project file | Export and restore | Owners can export to the browser edition |
+
+A building model represents a capture at a moment in time. Photos cannot establish equipment state, recover hidden systems or verify that a job was completed. The studio records what a user enters or a connected device submits. It has no machinery control path.
+
+## Capture, check and measure
+
+1. Capture 12–40 consecutive, overlapping photos of a connected area. Walk around features and include one or more reliable dimensions measured on site. Review flagged thumbnails for exposure, low contrast or soft detail. These checks sample the displayed photos and can miss problems or flag an intentional exposure.
+2. Open **Operations → Scan quality**. Look for unaligned photo numbers, the average projection error and the top-down camera map. Select a camera to inspect its viewpoint. The largest gap is the widest spacing of camera bearings around the model center. It is most useful on exterior orbits. Interior layouts may legitimately have large gaps. Projection error in pixels has no direct conversion to a distance on site.
+3. Choose **Set model scale**. Pick the endpoints of a long, measured span and enter its length in metres or feet. A longer baseline usually reduces the effect of picking uncertainty. Use **M** for additional spans, then **Compare with a known site length** to record checks without changing the scale.
+4. With at least two saved reference lengths, use **Scan quality → Preview least-squares fit**. The proposal minimizes the sum of squared differences in metres. For model lengths `d` and observed site lengths `L`, the scale is `sum(d × L) / sum(d²)`. Longer spans affect the result more. Review the changes and root mean square error, then choose **Apply fit** or **Keep current scale**. A single scale factor cannot repair local distortion. Check a separate span that was excluded from the fit.
+5. Press **A** for an area. Pick 3–64 corners in order, press Backspace to undo, then Enter to finish. The reported area is projected onto the polygon plane. Perimeter follows the 3D edges. Uneven corners produce a warning. Split bent surfaces into separate measurements.
+
+Uncalibrated area and length values are relative. A changed scale updates all displayed dimensions and calibrated exports. Deleting a reference preserves the last scale. If alignment or coverage is poor, rebuild from additional photos. The new project uses a new coordinate frame. Existing annotations stay on the original to avoid silently moving them to an incorrect surface.
+
+## Register assets and schedule work
+
+- Select **Operations → Assets → Add asset**, then pick a 3D location. Give the pin a name and a unique tag such as `AHU-02`. Choose a system and criticality, then enter a zone and responsible person or team. Tags are case-insensitive within the twin. An existing pin can also be registered as an asset.
+- Filter by system or search tag, name, zone, owner and notes. Use the crosshair to locate an item in the model. **Open work** includes both open and in-progress records. **Overdue** uses the viewer’s local calendar date and excludes completed work.
+- Add a work order from the asset row or **Work orders**. Choose an assignee, priority, due date and optional repeat interval of 1–3,650 days. Assignees are text labels. Saving does not send a message or grant access.
+- Choose **Start** when work begins. To finish, choose **Close order**, select the outcome, add a completion note and confirm. A repeating task creates a new open record due the specified number of calendar days after completion. Record a corrective work order separately for outstanding issues.
+- Closed records cannot be edited in place. The project owner can permanently delete the entire asset and its work records or delete the project. Export records before retiring assets. Each project holds up to 250 annotations and 500 work orders, with a maximum of 250 orders per asset.
+
+## Monitor readings
+
+Use **P** to place a sensor pin on your own project. Optionally register it as an asset. Enter a unit, low and high thresholds and an optional number of minutes after which the latest reading is stale. Zero disables the freshness check. A value equal to either threshold is in range. A pin without readings shows **No reading**.
+
+Open **Operations → Sensors** to see the latest timestamp, value, recent trend and alerts. A stale reading can also be outside the permitted range. These are in-app indicators. There are no background alarms or automatic shutdowns. [Device setup and API](SENSORS.md) explains server enrollment, rotation and revocation.
+
+## Exchange data
+
+| Action | Output and units |
+| --- | --- |
+| **Export → 3D model** | Textured GLB with annotation and work metadata in node extras. Metres after calibration, otherwise relative. |
+| **Export → BIM reference** | IFC4 STEP with an open triangulated reference mesh, asset proxies, annotations and linked maintenance tasks. Requires calibration. Local Z-up metres. |
+| **Export → Point cloud** | Colored binary PLY in the same Y-up frame as the model. |
+| **Export → Project data** | JSON with original Y-up model coordinates, scale, cameras, measurements, notes, assets and orders. |
+| **Operations → Reports → CAD annotations** | ASCII DXF with points, text, lines and closed 3D polylines. Separate layers for assets, sensors, notes, dimensions, areas and labels. |
+| **Operations → Reports → Inspection report** | Self-contained HTML with site information, scan checks, equipment register, maintenance, sensor summary, measurements and notes. Open locally to print or save as PDF. |
+| **Operations → Reports → CSV** | Full project tables, independent of the current filters. Includes an option to export the retained reading history in UTC. |
+
+IFC and DXF use local axes `(x, −z, y)` and the scale in metres per model unit, including when the viewer displays feet. Before calibration, DXF uses unitless coordinates. Check the importing application’s unit setting. No georeferencing or survey control is implied. The IFC model represents one measured surface and separately located references. It does not classify walls, structural systems or hidden services. Work orders become IfcTask records associated with the asset. Dates and completion details are property values. IFC omits photo textures. Use the GLB for visual review.
+
+Photos, textures, labels, assignee names and notes can reveal sensitive operational details. Review the selected output before sharing. Spreadsheet exports quote text and prefix potentially active formula text with an apostrophe.
+
+## Back up a project
+
+1. On a completed project that you own, choose **Export → Project backup → Download backup**. Samples use the built-in reset workflow.
+2. Store the `.twinspace` file securely. It is **unencrypted** and contains normalized source photos, GLB, PLY, camera results, measurements, asset records, work history and up to 1,000 readings per sensor. Account credentials, team permissions, activity events and device keys are excluded.
+3. In the public studio, open **On this device → Restore a backup**, or drop a single backup on the workspace. Choose **Restore copy**. Restoration checks the file and creates a separate project without running reconstruction. The source remains unchanged. Imported sensor histories have no live connections.
+4. Open the restored project and check the photos, records and dimensions before clearing any original data. Keep an independent backup outside browser storage.
+
+Read backups only from trusted sources. SHA-256 checks detect file corruption, without authenticating the sender. This version accepts TwinSpace-generated geometry, up to 80 images and archives up to 768 MiB subject to available memory and browser storage. Use HTTPS or localhost. Back up the entire server volume separately for disaster recovery.
+
+## Share on a self-hosted installation
+
+Both parties need accounts on the same installation. From a completed project, open **Operations → Team & activity**, enter the exact existing username and select the least privileged role that meets the need. Refresh the receiving workspace after access changes.
+
+| Permission | Viewer | Editor | Owner |
+| --- | --- | --- | --- |
+| See project, source photos, files, team, activity and sensor history | Yes | Yes | Yes |
+| Export geometry, tables and reports | Yes | Yes | Yes |
+| Edit annotations, scale, equipment, work orders and manual readings | No | Yes | Yes |
+| Remove an asset with work records or remove a connected sensor | No | No | Yes |
+| Manage membership, rotate write keys, rebuild or delete | No | No | Yes |
+
+The API checks membership on each request. Revoking membership prevents future requests. It cannot retrieve previously downloaded files or erase copies already displayed. Concurrent edits use project revisions. If someone else saves first, reopen the project to review their changes before reapplying yours.
+
+The activity list retains the latest 500 recorded project events. Device data is retained separately. The list is a working history and can be removed with the project. For a regulated installation, maintain appropriate external audit, retention and safety systems.

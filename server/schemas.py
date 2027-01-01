@@ -1,12 +1,35 @@
 """Validated studio state, independent of the rendering engine."""
 
+from datetime import date
+from math import dist
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 Category = Literal["Industrial", "Residential", "Commercial", "Public", "Interior", "Other"]
 Name = Annotated[str, StringConstraints(min_length=1, max_length=80, strip_whitespace=True)]
-Id = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
+
+
+def valid_id(value: str) -> str:
+    if value in {
+        "__proto__",
+        "constructor",
+        "toString",
+        "valueOf",
+        "propertyIsEnumerable",
+        "isPrototypeOf",
+        "toLocaleString",
+        "hasOwnProperty",
+        "__defineGetter__",
+        "__defineSetter__",
+        "__lookupGetter__",
+        "__lookupSetter__",
+    }:
+        raise ValueError("Reserved identifier")
+    return value
+
+
+Id = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,64}$"), AfterValidator(valid_id)]
 Coordinate = Annotated[float, Field(ge=-100, le=100, allow_inf_nan=False)]
 Vec = tuple[Coordinate, Coordinate, Coordinate]
 Number = Annotated[float, Field(allow_inf_nan=False, ge=-1e12, le=1e12)]
@@ -21,6 +44,51 @@ class Credentials(Data):
     password: str = Field(min_length=10, max_length=128)
 
 
+Priority = Literal["low", "normal", "high", "critical"]
+Short = Annotated[str, StringConstraints(max_length=80, strip_whitespace=True)]
+DateString = Annotated[str, StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+
+
+class WorkOrder(Data):
+    id: Id
+    title: Name
+    due: DateString
+    assignee: Short = ""
+    priority: Priority = "normal"
+    status: Literal["open", "active", "closed"] = "open"
+    created: int = Field(ge=0, le=8640000000000000)
+    finished: int | None = Field(default=None, ge=0, le=8640000000000000)
+    result: Literal["passed", "repaired", "attention"] | None = None
+    resolution: str = Field(default="", max_length=800)
+    interval: int = Field(default=0, ge=0, le=3650)
+
+    @model_validator(mode="after")
+    def lifecycle(self):
+        date.fromisoformat(self.due)
+        if self.status == "closed":
+            if (
+                self.finished is None
+                or self.finished < self.created
+                or self.result is None
+                or not self.resolution.strip()
+            ):
+                raise ValueError("A closed order needs a completion date, outcome and note")
+        elif self.finished is not None or self.result is not None or self.resolution:
+            raise ValueError("Only closed orders have a resolution")
+        return self
+
+
+class Asset(Data):
+    tag: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,39}$")]
+    system: Literal[
+        "Mechanical", "Electrical", "HVAC", "Plumbing", "Structure", "Fire safety", "Controls", "Other"
+    ]
+    zone: Short = ""
+    owner: Short = ""
+    criticality: Priority = "normal"
+    orders: list[WorkOrder] = Field(default_factory=list, max_length=250)
+
+
 class Pin(Data):
     id: Id
     kind: Literal["pin"]
@@ -31,6 +99,8 @@ class Pin(Data):
     unit: str = Field(default="", max_length=16)
     low: Number | None = None
     high: Number | None = None
+    asset: Asset | None = None
+    staleMinutes: int = Field(default=0, ge=0, le=525600)
 
     @model_validator(mode="after")
     def thresholds(self):
@@ -42,6 +112,7 @@ class Pin(Data):
 class Distance(Data):
     id: Id
     kind: Literal["distance"]
+    referenceMetres: float | None = Field(default=None, gt=0, le=1e9, allow_inf_nan=False)
     a: Vec
     b: Vec
     label: Name
@@ -53,8 +124,58 @@ class Distance(Data):
         return self
 
 
+class Area(Data):
+    id: Id
+    kind: Literal["area"]
+    a: Vec
+    points: list[Vec] = Field(min_length=2, max_length=63)
+    label: Name
+
+    @model_validator(mode="after")
+    def polygon(self):
+        vertices = [self.a, *self.points]
+        if any(dist(a, b) < 1e-4 for i, a in enumerate(vertices) for b in vertices[i + 1 :]):
+            raise ValueError("Area corners must be distinct")
+        normal = [0.0, 0.0, 0.0]
+        for a, b in zip(vertices, vertices[1:] + [vertices[0]], strict=True):
+            for k in range(3):
+                i, j = (k + 1) % 3, (k + 2) % 3
+                normal[k] += a[i] * b[j] - b[i] * a[j]
+        if sum(x * x for x in normal) < 4e-16:
+            raise ValueError("Area must be positive")
+        # Use the same dominant-plane segment test as the viewer. A crossed
+        # polygon can have nonzero signed area and still give misleading data.
+        axis = max(range(3), key=lambda i: abs(normal[i]))
+        x, y = (axis + 1) % 3, (axis + 2) % 3
+
+        def side(a, b, c):
+            turn = (b[x] - a[x]) * (c[y] - a[y]) - (b[y] - a[y]) * (c[x] - a[x])
+            return 0 if abs(turn) < 1e-10 else (1 if turn > 0 else -1)
+
+        def on_segment(a, b, c):
+            return all(min(a[i], b[i]) - 1e-9 <= c[i] <= max(a[i], b[i]) + 1e-9 for i in (x, y))
+
+        n = len(vertices)
+        for i, a in enumerate(vertices):
+            b = vertices[(i + 1) % n]
+            for k in range(i + 2, n):
+                if i == 0 and k == n - 1:
+                    continue
+                c, d = vertices[k], vertices[(k + 1) % n]
+                u, v, w, t = side(a, b, c), side(a, b, d), side(c, d, a), side(c, d, b)
+                if (
+                    (u * v < 0 and w * t < 0)
+                    or (not u and on_segment(a, b, c))
+                    or (not v and on_segment(a, b, d))
+                    or (not w and on_segment(c, d, a))
+                    or (not t and on_segment(c, d, b))
+                ):
+                    raise ValueError("Area boundary crosses itself")
+        return self
+
+
 class Studio(Data):
-    marks: list[Annotated[Pin | Distance, Field(discriminator="kind")]] = Field(max_length=250)
+    marks: list[Annotated[Pin | Distance | Area, Field(discriminator="kind")]] = Field(max_length=250)
     scale: float | None = Field(default=None, gt=0, le=1e7, allow_inf_nan=False)
     unit: Literal["m", "ft"] = "m"
 
@@ -62,7 +183,17 @@ class Studio(Data):
     def unique(self):
         if len({mark.id for mark in self.marks}) != len(self.marks):
             raise ValueError("Repeated mark identifier")
+        assets = [m.asset for m in self.marks if isinstance(m, Pin) and m.asset]
+        if len({a.tag.upper() for a in assets}) != len(assets):
+            raise ValueError("Asset tags must be unique")
+        orders = [order.id for asset in assets for order in asset.orders]
+        if len(orders) > 500 or len(orders) != len(set(orders)):
+            raise ValueError("Too many work orders or repeated order identifier")
         return self
+
+
+class Grant(Data):
+    role: Literal["editor", "viewer"]
 
 
 class Change(Data):

@@ -10,13 +10,15 @@ import {
   Trash2,
   TriangleAlert,
 } from "lucide-react"
+import { validateAsset, isAlarm } from "../operations/records"
+import { referenceLength, toDisplay } from "../operations/scale"
+import { AssetFields } from "../operations/AssetFields"
 import { onDevice } from "../browser/urls"
 import { api } from "../api"
 import {
   distance,
   formatDistance,
   niceError,
-  type Mark,
   type Measurement,
   type Pin,
   type Sensors,
@@ -25,9 +27,7 @@ import {
 } from "../types"
 import { ErrorLine, Icon, Modal, Spin } from "../ui"
 
-export function readingAlarm(pin: Pin, value: number) {
-  return (pin.low !== null && value < pin.low) || (pin.high !== null && value > pin.high)
-}
+export const readingAlarm = isAlarm
 
 interface MonitorProps {
   twin: Twin
@@ -117,30 +117,32 @@ function Monitor({ twin, pin, sensors, refresh }: MonitorProps) {
           Outside the range set for this pin
         </p>
       )}
-      <form
-        className="inlineForm"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void run(async () => {
-            await api.record(twin.id, pin.id, Number(input))
-            setInput("")
-          })
-        }}
-      >
-        <input
-          type="number"
-          aria-label="New reading"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder={"Value" + (pin.unit ? " (" + pin.unit + ")" : "")}
-          step="any"
-          required
-        />
-        <button className="secondary" disabled={busy}>
-          Record
-        </button>
-      </form>
-      {!onDevice && (
+      {twin.role !== "viewer" && (
+        <form
+          className="inlineForm"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void run(async () => {
+              await api.record(twin.id, pin.id, Number(input))
+              setInput("")
+            })
+          }}
+        >
+          <input
+            type="number"
+            aria-label="New reading"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder={"Value" + (pin.unit ? " (" + pin.unit + ")" : "")}
+            step="any"
+            required
+          />
+          <button className="secondary" disabled={busy}>
+            Record
+          </button>
+        </form>
+      )}
+      {!onDevice && (!twin.role || twin.role === "owner") && (
         <div className="tokenArea">
           <button
             type="button"
@@ -209,7 +211,7 @@ function Monitor({ twin, pin, sensors, refresh }: MonitorProps) {
 
 interface MarkProps {
   twin: Twin
-  mark: Mark
+  mark: Measurement | Pin
   sensors: Sensors
   save: (value: Studio) => Promise<void>
   close: () => void
@@ -218,6 +220,7 @@ interface MarkProps {
 }
 
 export function MarkDialog({ mark, twin, sensors, save, close, calibrate, refresh }: MarkProps) {
+  const readOnly = twin.role === "viewer"
   const current = twin.studio
   const original = current.marks.find((m) => m.id === mark.id)
   const [item, setItem] = useState(mark)
@@ -225,32 +228,52 @@ export function MarkDialog({ mark, twin, sensors, save, close, calibrate, refres
   const [error, setError] = useState("")
   const [calibrating, setCalibrating] = useState(calibrate)
   const [unit, setUnit] = useState(current.unit)
-  const [known, setKnown] = useState("")
+  const existingReference = mark.kind === "distance" ? mark.referenceMetres : null
+  const [known, setKnown] = useState(() =>
+    existingReference ? String(toDisplay(existingReference, current.unit)) : "",
+  )
+  const [checking, setChecking] = useState(!!existingReference)
   const [removing, setRemoving] = useState(false)
   const [connected, setConnected] = useState(false)
   const measurement = item.kind === "distance"
   const previousSensor = original?.kind === "pin" && original.state === "sensor"
+  const ownerDelete =
+    twin.role === "editor" &&
+    original?.kind === "pin" &&
+    (!!original.asset?.orders.length || (previousSensor && sensors[original.id]?.connected))
   async function persist(remove = false) {
+    if (readOnly) return
     setBusy(true)
     setError("")
     try {
       const next: Studio = { ...current }
       if (remove) next.marks = current.marks.filter((m) => m.id !== item.id)
       else {
+        if (item.kind === "pin") {
+          if (item.asset) validateAsset(item.asset, current, item.id)
+          if (
+            [item.low, item.high].some((n) => n !== null && (!Number.isFinite(n) || Math.abs(n) > 1e12))
+          )
+            throw new Error("Use sensor limits between −10¹² and 10¹².")
+        }
         if (!item.label.trim()) throw new Error("Enter a name.")
         if (item.kind === "pin" && item.low !== null && item.high !== null && item.low >= item.high)
           throw new Error("The low threshold must be smaller than the high threshold.")
-        if (item.kind === "distance") {
+        const updated =
+          item.kind === "distance"
+            ? { ...item, referenceMetres: calibrating || checking ? referenceLength(known, unit) : null }
+            : item
+        if (updated.kind === "distance") {
           next.unit = unit
           if (calibrating) {
-            const length = Number(known) * (unit === "ft" ? 0.3048 : 1)
-            if (!(length > 0)) throw new Error("Enter a positive reference length.")
-            next.scale = length / distance(item.a, item.b)
+            next.scale = updated.referenceMetres! / distance(updated.a, updated.b)
+            if (!(next.scale > 0 && next.scale <= 1e7))
+              throw new Error("Choose a longer span or check your reference length.")
           }
         }
         next.marks = original
-          ? current.marks.map((m) => (m.id === item.id ? item : m))
-          : [...current.marks, item]
+          ? current.marks.map((m) => (m.id === item.id ? updated : m))
+          : [...current.marks, updated]
       }
       await save(next)
       if (!remove && item.kind === "pin" && item.state === "sensor" && !previousSensor) {
@@ -280,35 +303,48 @@ export function MarkDialog({ mark, twin, sensors, save, close, calibrate, refres
           void persist()
         }}
       >
-        <label>
-          {measurement ? "Measurement name" : "Pin name"}
-          <input
-            required
-            maxLength={80}
-            data-focus={!measurement || undefined}
-            value={item.label}
-            onChange={(e) => setItem({ ...item, label: e.target.value })}
-            placeholder="e.g. North entrance"
-          />
-        </label>
-        {item.kind === "pin" ? (
-          <PinFields pin={item} sample={!!twin.sample} update={setItem} />
-        ) : (
-          <DistanceFields
-            mark={item}
-            current={current}
-            unit={unit}
-            setUnit={setUnit}
-            calibrating={calibrating}
-            setCalibrating={setCalibrating}
-            known={known}
-            setKnown={setKnown}
-          />
-        )}
+        <fieldset disabled={readOnly} className="markFields">
+          <label>
+            {measurement ? "Measurement name" : "Pin name"}
+            <input
+              required
+              maxLength={80}
+              data-focus={!measurement || undefined}
+              value={item.label}
+              onChange={(e) => setItem({ ...item, label: e.target.value })}
+              placeholder="e.g. North entrance"
+            />
+          </label>
+          {item.kind === "pin" ? (
+            <PinFields pin={item} sample={!!twin.sample} update={setItem} />
+          ) : (
+            <DistanceFields
+              mark={item}
+              current={current}
+              unit={unit}
+              setUnit={(u) => {
+                if (u !== unit && known && Number(known) > 0)
+                  setKnown(
+                    String(
+                      Number(toDisplay(Number(known) * (unit === "m" ? 1 : 0.3048), u).toPrecision(12)),
+                    ),
+                  )
+                setUnit(u)
+              }}
+              checking={checking}
+              setChecking={setChecking}
+              calibrating={calibrating}
+              setCalibrating={setCalibrating}
+              known={known}
+              setKnown={setKnown}
+            />
+          )}
+        </fieldset>
       </form>
       {isSensor && (previousSensor || connected) && (
         <Monitor twin={twin} pin={item} sensors={sensors} refresh={refresh} />
       )}
+      {ownerDelete && <p className="helper">Only the owner can delete this record.</p>}
       {previousSensor && !isSensor && (
         <p className="errorLine">
           <TriangleAlert />
@@ -316,11 +352,19 @@ export function MarkDialog({ mark, twin, sensors, save, close, calibrate, refres
         </p>
       )}
       <ErrorLine text={error} />
-      {removing ? (
+      {readOnly ? (
+        <footer>
+          <span className="helper">Viewer access</span>
+          <button className="primary" onClick={close}>
+            Done
+          </button>
+        </footer>
+      ) : removing ? (
         <div className="confirmRemove">
           <p>
             Delete this {measurement ? "measurement" : "pin"}
-            {previousSensor ? " and its sensor history" : ""}?
+            {previousSensor ? " and its sensor history" : ""}
+            {item.kind === "pin" && item.asset?.orders.length ? " and all linked work records" : ""}?
             {measurement && current.scale !== null ? " Model scale will be preserved." : ""}
           </p>
           <footer>
@@ -335,7 +379,7 @@ export function MarkDialog({ mark, twin, sensors, save, close, calibrate, refres
         </div>
       ) : (
         <footer>
-          {original && (
+          {original && !ownerDelete && (
             <Icon
               label={measurement ? "Delete measurement" : "Delete pin"}
               className="dangerText removeMark"
@@ -419,6 +463,17 @@ function PinFields({ pin, sample, update }: { pin: Pin; sample: boolean; update:
               />
             </label>
           </div>
+          <label>
+            Stale after (minutes)
+            <input
+              type="number"
+              min={0}
+              max={525600}
+              placeholder="Optional"
+              value={pin.staleMinutes || ""}
+              onChange={(e) => update({ ...pin, staleMinutes: Number(e.target.value) || 0 })}
+            />
+          </label>
           <p className="helper">
             <Radio />
             {onDevice
@@ -437,6 +492,7 @@ function PinFields({ pin, sample, update }: { pin: Pin; sample: boolean; update:
           onChange={(e) => update({ ...pin, body: e.target.value })}
         />
       </label>
+      <AssetFields pin={pin} update={update} />
       {sample && (
         <p className="helper">
           Sample edits are saved in this browser.{" "}
@@ -456,6 +512,8 @@ function DistanceFields({
   setUnit,
   calibrating,
   setCalibrating,
+  checking,
+  setChecking,
   known,
   setKnown,
 }: {
@@ -464,6 +522,8 @@ function DistanceFields({
   unit: Studio["unit"]
   setUnit: (u: Studio["unit"]) => void
   calibrating: boolean
+  checking: boolean
+  setChecking: (v: boolean) => void
   setCalibrating: (state: boolean) => void
   known: string
   setKnown: (v: string) => void
@@ -495,7 +555,13 @@ function DistanceFields({
         />
         Use this length to set model scale
       </label>
-      {calibrating && (
+      {!calibrating && current.scale && (
+        <label className="checkLabel">
+          <input type="checkbox" checked={checking} onChange={(e) => setChecking(e.target.checked)} />
+          Compare with a known site length
+        </label>
+      )}
+      {(calibrating || checking) && (
         <label>
           Known length in {unit === "m" ? "metres" : "feet"}
           <input
@@ -509,6 +575,16 @@ function DistanceFields({
             onChange={(e) => setKnown(e.target.value)}
           />
         </label>
+      )}
+      {checking && !calibrating && current.scale && Number(known) > 0 && (
+        <p className="helper">
+          Difference from the site length is{" "}
+          {(
+            100 *
+            (toDisplay(distance(mark.a, mark.b) * current.scale, unit) / Number(known) - 1)
+          ).toFixed(2)}
+          %. Saving adds this comparison to Scan quality and leaves the scale unchanged.
+        </p>
       )}
       <p className="helper">
         {calibrating ? "This updates all measurements and exports for the twin. " : ""}Always verify

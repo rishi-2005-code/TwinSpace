@@ -2,31 +2,12 @@
 // and drive uploads through the same API adapter used by the React interface.
 import "fake-indexeddb/auto"
 import { base } from "./engine-test-runtime.mjs"
-import { registerHooks, stripTypeScriptTypes } from "node:module"
-import { readFileSync } from "node:fs"
+import "./test-typescript.mjs"
 import { readFile } from "node:fs/promises"
-import { join, extname } from "node:path"
-import { resolve as resolvePath } from "node:path"
-import { pathToFileURL } from "node:url"
+import { join } from "node:path"
 import { strict as assert } from "node:assert"
 import { setTimeout as delay } from "node:timers/promises"
 import { test } from "node:test"
-const src = pathToFileURL(resolvePath(import.meta.dirname, "../src") + "/").href
-registerHooks({
-  resolve(id, context, next) {
-    if (context.parentURL?.startsWith(src) && id.startsWith(".") && !extname(id)) id += ".ts"
-    return next(id, context)
-  },
-  load(url, context, next) {
-    if (!url.startsWith(src) || !url.endsWith(".ts")) return next(url, context)
-    const source = readFileSync(new URL(url), "utf8").replaceAll("import.meta.env.MODE", '"browser"')
-    return {
-      format: "module",
-      source: stripTypeScriptTypes(source, { mode: "transform" }),
-      shortCircuit: true,
-    }
-  },
-})
 const NativeChannel = globalThis.BroadcastChannel
 globalThis.BroadcastChannel = class extends NativeChannel {
   constructor(name) {
@@ -37,6 +18,60 @@ globalThis.BroadcastChannel = class extends NativeChannel {
 const { api, upload } = await import("../src/api.ts")
 const { asset, picture } = await import("../src/types.ts")
 const { glbExport, plyExport } = await import("../src/exports.ts")
+
+const { createArchive, readArchive } = await import("../src/backup/format.ts")
+const { verifyGLB } = await import("../src/backup/geometry.ts")
+async function roundTrip(original) {
+  const sensors = await api.sensors(original.id)
+  const archive = await createArchive(original, sensors)
+  const backup = new File([archive], "backup.twinspace")
+  const copy = await api.restore(backup)
+  assert.notEqual(copy.id, original.id)
+  assert.equal(copy.status, "ready")
+  assert.equal(copy.revision, 0)
+  assert.equal(copy.role, undefined)
+  assert.deepEqual(copy.studio, original.studio)
+  assert.deepEqual(copy.result, original.result)
+  assert.deepEqual(copy.photos, original.photos)
+  assert.deepEqual(await api.sensors(copy.id), sensors)
+  const bytes = async (url) => Buffer.from(await (await fetch(url)).arrayBuffer())
+  for (const name of ["model.glb", "cloud.ply"]) {
+    const data = await bytes(asset(copy, name))
+    assert(data.equals(await bytes(asset(original, name))))
+    if (name === "model.glb") {
+      const old = data.readUInt32LE(12)
+      const doc = JSON.parse(data.subarray(20, 20 + old))
+      doc.images[0].uri = "https://invalid.example/unsafe.jpg"
+      const payload = Buffer.from(JSON.stringify(doc))
+      const size = Math.ceil(payload.length / 4) * 4
+      const glb = Buffer.concat([
+        data.subarray(0, 20),
+        payload,
+        Buffer.alloc(size - payload.length, 32),
+        data.subarray(20 + old),
+      ])
+      glb.writeUInt32LE(size, 12)
+      glb.writeUInt32LE(glb.length, 8)
+      await assert.rejects(
+        verifyGLB(new Blob([glb]), { ...copy.result, size: glb.length }),
+        /self-contained/,
+      )
+    }
+  }
+  for (const photo of original.photos)
+    assert(
+      (await bytes(picture(copy, photo.id, true))).equals(
+        await bytes(picture(original, photo.id, true)),
+      ),
+    )
+  await api.remove(copy.id)
+  const corrupt = new Uint8Array(await archive.arrayBuffer())
+  corrupt[corrupt.length - 1] ^= 1
+  await assert.rejects(api.restore(new File([corrupt], "bad.twinspace")), /integrity/)
+  await assert.rejects(readArchive(archive.slice(0, -1)), /complete/)
+  await assert.rejects(createArchive({ ...original, role: "viewer" }, sensors), /owner/)
+  assert.equal((await api.workspace()).projects.length, 1)
+}
 const prepare = async (n) => {
   const form = new FormData()
   form.set("name", "Test factory")
@@ -110,6 +145,29 @@ test("a guest can build, reopen, calibrate, record a reading, export, rebuild an
     kind: "pin",
     a: [1, 2, 3],
     id: "pump",
+    asset: {
+      tag: "AHU-04",
+      system: "HVAC",
+      owner: "Mechanical team",
+      zone: "Line B",
+      criticality: "high",
+      orders: [
+        {
+          id: "repair",
+          title: "Replace belt",
+          priority: "high",
+          status: "closed",
+          due: "2026-02-01",
+          created: 1000,
+          finished: 2000,
+          result: "repaired",
+          resolution: "Belt replaced",
+          assignee: "Facilities",
+          interval: 20,
+        },
+      ],
+    },
+    staleMinutes: 15,
     label: "Pump",
     body: "",
     state: "sensor",
@@ -126,6 +184,7 @@ test("a guest can build, reopen, calibrate, record a reading, export, rebuild an
   assert.equal((await api.sensors(twin.id)).pump.history[0].value, 17)
   assert.equal((await api.workspace()).projects[0].name, edited.name)
   await inspect(edited)
+  await roundTrip(edited)
   const rebuild = await prepare(0)
   rebuild.set("source", twin.id)
   rebuild.set("retain", "[0]")
@@ -157,6 +216,7 @@ test(
     assert(twin.result.registered >= 20)
     assert(twin.result.tracks > 200 && twin.result.error < 3)
     await inspect(twin)
+    await roundTrip(twin)
     await api.remove(twin.id)
   },
 )

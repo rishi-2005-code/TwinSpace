@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react"
 import {
+  ClipboardList,
   HardDrive,
   BookOpen,
   Box,
@@ -28,16 +29,31 @@ import {
 } from "lucide-react"
 import { onDevice } from "./browser/urls"
 import { api, ApiError } from "./api"
+import { isLate, ordersOf } from "./operations/records"
 import { examples } from "./samples"
 import { niceError, picture, working, type Twin, type Workspace, type Change } from "./types"
-import { DeviceDialog, AccountDialog, Confirm, Empty, ExportDialog, Guide, Rename } from "./dialogs"
+import {
+  RestoreDialog,
+  DeviceDialog,
+  AccountDialog,
+  Confirm,
+  Empty,
+  ExportDialog,
+  Guide,
+  Rename,
+} from "./dialogs"
 import { Icon, Spin, useDismiss } from "./ui"
 import { UploadBox, UploadDialog, type Draft } from "./Upload"
 import type { ViewerHandle } from "./viewer/Viewer"
 
 const Viewer = lazy(() => import("./viewer/Viewer"))
 type Dialog =
-  "guide" | "export" | "account" | "upload" | { action: "rename" | "delete" | "reset"; twin: Twin }
+  | "guide"
+  | "export"
+  | "account"
+  | "upload"
+  | "restore"
+  | { action: "rename" | "delete" | "reset"; twin: Twin }
 const fresh = (): Twin[] =>
   examples.map((t) => {
     try {
@@ -57,6 +73,7 @@ export default function App() {
   const [selected, setSelected] = useState(() => location.hash.substring(1))
   const [failed, setFailed] = useState("")
   const [dialog, setDialog] = useState<Dialog | null>(null)
+  const [backup, setBackup] = useState<File>()
   const [draft, setDraft] = useState<Draft>({ files: [] })
   const [message, setMessage] = useState("")
   const [sidebar, setSidebar] = useState(false)
@@ -68,6 +85,7 @@ export default function App() {
   const all = [...(data?.projects ?? []), ...demos]
   const active = all.find((t) => t.id === selected) ?? all[0]
   const username = data?.username ?? null
+  const dueCount = ordersOf(active.studio).filter(({ order }) => isLate(order)).length
   const notify = useCallback((msg: string) => {
     clearTimeout(timer.current)
     setMessage(msg)
@@ -98,6 +116,16 @@ export default function App() {
       old ? { ...old, projects: old.projects.map((t) => (t.id === twin.id ? twin : t)) } : old,
     )
   }, [])
+  // Refresh membership and revisions after returning to the workspace.
+  // Leave an open form on its original revision so a concurrent edit conflicts.
+  useEffect(() => {
+    if (onDevice || !data?.username) return
+    const refreshShared = () => {
+      if (document.visibilityState === "visible" && !document.querySelector("dialog[open]")) load()
+    }
+    document.addEventListener("visibilitychange", refreshShared)
+    return () => document.removeEventListener("visibilitychange", refreshShared)
+  }, [load, data?.username])
   const running =
     data?.projects
       .filter(working)
@@ -140,7 +168,14 @@ export default function App() {
     }
   }, [running, notify, storeTwin, load])
 
+  function restore(file?: File) {
+    setDragging(false)
+    setSidebar(false)
+    setBackup(file)
+    setDialog("restore")
+  }
   function start(files: File[] = [], source?: Twin, practice = false) {
+    if (onDevice && files.length === 1 && /\.twinspace$/i.test(files[0].name)) return restore(files[0])
     setDraft({ files, source, practice })
     setDragging(false)
     setSidebar(false)
@@ -161,6 +196,9 @@ export default function App() {
     close()
   }
   async function save(t: Twin, changes: Change) {
+    if (t.role === "viewer") throw new Error("You have view access to this project.")
+    if (changes.studio && changes.studio.marks.length > 250)
+      throw new Error("This twin already contains 250 annotations.")
     if (t.sample) {
       if (changes.studio) {
         localStorage.setItem("sample-" + t.id, JSON.stringify(changes.studio))
@@ -171,7 +209,7 @@ export default function App() {
     try {
       storeTwin(await api.edit(t, changes))
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) load()
+      if (e instanceof ApiError && [401, 403, 404, 409].includes(e.status)) load()
       throw e
     }
   }
@@ -197,7 +235,7 @@ export default function App() {
   }
   useEffect(() => {
     const paste = (e: ClipboardEvent) => {
-      if (e.clipboardData?.files.length && !dialog && data) {
+      if (e.clipboardData?.files.length && !dialog && data && !document.querySelector("dialog[open]")) {
         e.preventDefault()
         start([...e.clipboardData.files])
       }
@@ -273,6 +311,17 @@ export default function App() {
           {active.sample && <span className="sampleBadge">Sample</span>}
         </nav>
         <div className="headerActions">
+          <button
+            className="guideLink opsButton"
+            title="Operations"
+            aria-label="Operations"
+            disabled={active.status !== "ready" || !data}
+            onClick={() => viewer.current?.operations()}
+          >
+            <ClipboardList />
+            <span>Operations</span>
+            {dueCount > 0 && <em aria-label={dueCount + " overdue work orders"}>{dueCount}</em>}
+          </button>
           <button className="guideLink" aria-label="Studio guide" onClick={guide}>
             <BookOpen />
             <span>Guide</span>
@@ -417,12 +466,24 @@ export default function App() {
         <UploadDialog
           close={close}
           draft={draft}
+          restore={() => restore()}
           number={(data?.projects.length ?? 0) + 1}
           created={created}
         />
       )}
       {dialog === "account" && onDevice && (
-        <DeviceDialog close={close} projects={data?.projects.length ?? 0} />
+        <DeviceDialog close={close} projects={data?.projects.length ?? 0} restore={() => restore()} />
+      )}
+      {dialog === "restore" && onDevice && (
+        <RestoreDialog
+          close={close}
+          file={backup}
+          created={(t) => {
+            setBackup(undefined)
+            created(t)
+            notify("Backup restored as a new twin")
+          }}
+        />
       )}
       {dialog === "account" && !onDevice && (
         <AccountDialog
@@ -575,6 +636,9 @@ function ProjectList({
                   ) : (
                     <>
                       {p.category}
+                      {p.role && p.role !== "owner"
+                        ? " · " + (p.role === "editor" ? "Editor" : "Viewer")
+                        : ""}
                       {p.sample && (
                         <>
                           <i />
@@ -586,24 +650,26 @@ function ProjectList({
                 </small>
               </span>
             </button>
-            <Icon
-              label={"Options for " + p.name}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                if (menu?.p.id === p.id) {
-                  setMenu(null)
-                  return
-                }
-                const r = e.currentTarget.getBoundingClientRect()
-                setMenu({
-                  p,
-                  top: Math.min(window.innerHeight - 153, r.bottom + 3),
-                  left: Math.min(window.innerWidth - 236, r.left - 147),
-                })
-              }}
-            >
-              <Ellipsis />
-            </Icon>
+            {p.role !== "viewer" && (
+              <Icon
+                label={"Options for " + p.name}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  if (menu?.p.id === p.id) {
+                    setMenu(null)
+                    return
+                  }
+                  const r = e.currentTarget.getBoundingClientRect()
+                  setMenu({
+                    p,
+                    top: Math.min(window.innerHeight - 153, r.bottom + 3),
+                    left: Math.min(window.innerWidth - 236, r.left - 147),
+                  })
+                }}
+              >
+                <Ellipsis />
+              </Icon>
+            )}
           </div>
         ))}
         {!filtered.length && <p className="noTwins">No matching twins</p>}
@@ -616,19 +682,23 @@ function ProjectList({
               Edit project
             </button>
           )}
-          <button onClick={() => action(() => rebuild(menu.p))}>
-            {menu.p.sample ? <Sparkles /> : <ImagePlus />}
-            {menu.p.sample ? "Build from factory photos" : "Add photos & rebuild"}
-          </button>
-          <button
-            className={menu.p.sample ? "" : "dangerText"}
-            onClick={() =>
-              action(() => dialog({ action: menu.p.sample ? "reset" : "delete", twin: menu.p }))
-            }
-          >
-            {menu.p.sample ? <RotateCcw /> : <Trash2 />}
-            {menu.p.sample ? "Reset sample" : "Delete twin"}
-          </button>
+          {(!menu.p.role || menu.p.role === "owner") && (
+            <>
+              <button onClick={() => action(() => rebuild(menu.p))}>
+                {menu.p.sample ? <Sparkles /> : <ImagePlus />}
+                {menu.p.sample ? "Build from factory photos" : "Add photos & rebuild"}
+              </button>
+              <button
+                className={menu.p.sample ? "" : "dangerText"}
+                onClick={() =>
+                  action(() => dialog({ action: menu.p.sample ? "reset" : "delete", twin: menu.p }))
+                }
+              >
+                {menu.p.sample ? <RotateCcw /> : <Trash2 />}
+                {menu.p.sample ? "Reset sample" : "Delete twin"}
+              </button>
+            </>
+          )}
         </div>
       )}
     </section>

@@ -119,3 +119,149 @@ def test_sensor_boundaries(client):
     with store.connect() as db:
         assert db.execute("SELECT COUNT(*) FROM readings").fetchone()[0] == 0
     assert client.post(key).status_code == 404
+
+
+def test_team_permissions_and_project_activity(client):
+    def signup(name):
+        assert client.get("/api/workspace").status_code == 200
+        response = client.post(
+            "/api/account/register", json={"username": name, "password": "Studio-test-2027"}
+        )
+        assert response.status_code == 200
+        return dict(client.cookies)
+
+    alice = signup("Facilities")
+    pid = create(client)
+    with store.connect(write=True) as db:
+        db.execute("UPDATE projects SET status='ready' WHERE id=?", (pid,))
+    base = "/api/projects/" + pid
+    pin = {
+        "id": "thermometer",
+        "kind": "pin",
+        "state": "sensor",
+        "label": "Temperature",
+        "a": [1, 2, 3],
+        "unit": "°C",
+        "asset": {"tag": "EX-42", "system": "HVAC", "criticality": "high", "orders": []},
+    }
+    patch = {"revision": 0, "studio": {**store.EMPTY, "marks": [pin]}}
+    assert client.patch(base, json=patch).status_code == 200
+    key = base + "/sensors/thermometer/key"
+    token = client.post(key).json()["token"]
+    client.cookies.clear()
+    bob = signup("Engineer")
+
+    def as_user(profile):
+        client.cookies.clear()
+        client.cookies.update(profile)
+
+    assert client.get(base).status_code == 404
+    assert client.get(base + "/activity").status_code == 404
+    as_user(alice)
+    team = base + "/team/engineer"
+    assert client.put(team, json={"role": "owner"}).status_code == 422
+    assert client.put(team, json={"role": "viewer"}).status_code == 200
+    assert client.get(base + "/team").json()["members"] == [{"username": "Engineer", "role": "viewer"}]
+    as_user(bob)
+    assert client.get("/api/workspace").json()["projects"][0]["role"] == "viewer"
+    assert client.get(base + "/files/images/000.jpg").status_code == 200
+    assert client.get(base + "/sensors").status_code == 200
+    assert client.patch(base, json={"revision": 1, "name": "New"}).status_code == 403
+    assert client.post(base + "/sensors/thermometer/values", json={"value": 28}).status_code == 403
+    assert client.put(team, json={"role": "editor"}).status_code == 403
+    assert client.delete(base).status_code == 403
+    as_user(alice)
+    assert client.put(team, json={"role": "editor"}).status_code == 200
+    as_user(bob)
+    assert client.get(base).json()["role"] == "editor"
+    assert client.patch(base, json={"revision": 1, "name": "Cooler"}).status_code == 200
+    assert client.post(base + "/sensors/thermometer/values", json={"value": 28}).status_code == 200
+    assert client.patch(base, json={"revision": 2, "studio": store.EMPTY}).status_code == 403
+    assert client.post(key).status_code == 403
+    assert client.delete(key).status_code == 403
+    assert client.delete(base).status_code == 403
+    assert client.delete(team).status_code == 403
+    assert client.post(base + "/cancel").status_code == 403
+    assert (
+        client.post("/api/projects", data={"source": pid, "name": "Copy", "retain": "[0]"}).status_code
+        == 403
+    )
+    events = client.get(base + "/activity")
+    assert token not in events.text
+    assert events.json()[0]["actor"] == "Engineer"
+    assert events.json()[0]["action"] == "reading"
+    as_user(alice)
+    assert client.delete(team).status_code == 204
+    as_user(bob)
+    assert client.get("/api/workspace").json()["projects"] == []
+    for path in ("", "/files/images/000.jpg", "/sensors", "/activity", "/team"):
+        assert client.get(base + path).status_code == 404
+    as_user(alice)
+    assert client.get(base).json()["name"] == "Cooler"
+    assert client.delete(base).status_code == 204
+    with store.connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM activity").fetchone()[0] == 0
+
+
+def test_facility_data_validation(client):
+    pid = create(client)
+    base = "/api/projects/" + pid
+    with store.connect(write=True) as db:
+        db.execute("UPDATE projects SET status='ready' WHERE id=?", (pid,))
+    area = {
+        "id": "zone",
+        "label": "Plant floor",
+        "kind": "area",
+        "a": [0, 0, 0],
+        "points": [[1, 0, 0], [1, 0, 1], [0, 0, 1]],
+    }
+    task = {
+        "id": "order1",
+        "title": "Test circuit breaker",
+        "due": "2027-05-10",
+        "created": 10,
+        "assignee": "Field ops",
+        "interval": 180,
+    }
+    pin = {
+        "id": "asset",
+        "kind": "pin",
+        "label": "Distribution board",
+        "a": [0, 1, 0],
+        "asset": {"tag": "DB-01", "system": "Electrical", "criticality": "critical", "orders": [task]},
+    }
+
+    def update(*items, revision=0):
+        return client.patch(
+            base, json={"revision": revision, "studio": {**store.EMPTY, "marks": items}}
+        )
+
+    assert (
+        update(
+            pin, {**pin, "id": "different", "asset": {**pin["asset"], "tag": "db-01", "orders": []}}
+        ).status_code
+        == 422
+    )
+    assert update({**area, "points": [[1, 0, 0], [2, 0, 0]]}).status_code == 422
+    assert update({**area, "points": [[1, 1, 1], [1, 1, 1]]}).status_code == 422
+    assert update({**area, "points": [[3, 0, 2], [0, 0, 2], [1, 0, 0]]}).status_code == 422
+    assert update({**area, "id": "__proto__"}).status_code == 422
+    task["due"] = "2027-02-30"
+    assert update(pin).status_code == 422
+    task["due"] = "2027-03-18"
+    assert update(pin, area).status_code == 200
+    task["status"] = "closed"
+    assert update(pin, area, revision=1).status_code == 422
+    task.update(resolution="Continuity checked", result="passed", finished=200)
+    assert update(pin, area, revision=1).status_code == 200
+    assert "closed" in client.get(base + "/activity").json()[0]["summary"]
+    assert client.get(base).json()["studio"]["marks"][0]["asset"]["orders"][0]["interval"] == 180
+
+    task["resolution"] = "Rewriting history"
+    assert update(pin, area, revision=2).status_code == 409
+    task.update(status="open", resolution="", finished=None, result=None)
+    assert update(pin, area, revision=2).status_code == 409
+    pin["asset"]["orders"] = []
+    assert update(pin, area, revision=2).status_code == 409
+    assert client.get(base).json()["studio"]["marks"][0]["asset"]["orders"][0]["result"] == "passed"
+    assert update(area, revision=2).status_code == 200

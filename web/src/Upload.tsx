@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import {
+  Archive,
+  TriangleAlert,
   Camera,
   CheckCircle2,
   ChevronRight,
@@ -15,6 +17,7 @@ import {
   X,
 } from "lucide-react"
 import { onDevice } from "./browser/urls"
+import { photoConcern } from "./operations/coverage"
 import { upload } from "./api"
 import { categories, niceError, picture, type Category, type Twin } from "./types"
 import { ErrorLine, Icon, Modal, Spin } from "./ui"
@@ -87,12 +90,31 @@ export function UploadBox({ onFiles, guide }: { onFiles: (files: File[]) => void
   )
 }
 
+// Reuse the decoded thumbnail source. A warning must never prevent an upload.
+function checkPhoto(img: HTMLImageElement) {
+  try {
+    const factor = Math.min(1, 360 / Math.max(img.naturalWidth, img.naturalHeight))
+    const canvas = document.createElement("canvas")
+    const w = (canvas.width = Math.max(1, Math.round(img.naturalWidth * factor)))
+    const h = (canvas.height = Math.max(1, Math.round(img.naturalHeight * factor)))
+    const ctx = canvas.getContext("2d")
+    if (!ctx || Math.min(w, h) < 8) return ""
+    ctx.drawImage(img, 0, 0, w, h)
+    return photoConcern(ctx.getImageData(0, 0, w, h).data, w, h)
+  } catch {
+    return ""
+  }
+}
 function Thumb({
   file,
   index,
   remove,
   first,
+  issue,
+  checked,
 }: {
+  issue: string | undefined
+  checked: (warning: string) => void
   file: File | string
   index: number
   remove: () => void
@@ -122,12 +144,24 @@ function Thumb({
         {broken ? (
           <FileImage />
         ) : url ? (
-          <img src={url} onError={() => setBroken(true)} alt={"Photo " + (index + 1)} />
+          <img
+            src={url}
+            onLoad={(e) => {
+              if (issue === undefined) checked(checkPhoto(e.currentTarget))
+            }}
+            onError={() => setBroken(true)}
+            alt={"Photo " + (index + 1)}
+          />
         ) : (
           <Spin />
         )}
         <span>{index + 1}</span>
       </button>
+      {issue && (
+        <span className="photoConcern" role="img" aria-label={issue} title={issue}>
+          <TriangleAlert />
+        </span>
+      )}
       <Icon label={"Remove photo " + (index + 1)} onClick={remove}>
         <X />
       </Icon>
@@ -137,13 +171,14 @@ function Thumb({
 
 type Item = { id: number; file: File | string; retained?: number }
 interface Props {
+  restore: () => void
   draft: Draft
   close: () => void
   created: (t: Twin) => void
   number: number
 }
 
-export function UploadDialog({ draft, close, created, number }: Props) {
+export function UploadDialog({ draft, close, created, number, restore }: Props) {
   const source = draft.source
   const next = useRef(100)
   const [name, setName] = useState(
@@ -155,6 +190,7 @@ export function UploadDialog({ draft, close, created, number }: Props) {
   const [items, setItems] = useState<Item[]>(
     () => source?.photos.map((p) => ({ id: p.id, retained: p.id, file: picture(source, p.id) })) ?? [],
   )
+  const [warnings, setWarnings] = useState<Record<number, string>>({})
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
   const [progress, setProgress] = useState<number | null>(null)
@@ -235,6 +271,9 @@ export function UploadDialog({ draft, close, created, number }: Props) {
 
   const size = items.reduce((sum, i) => sum + (i.file instanceof File ? i.file.size : 0), 0)
   const count = items.length
+  const flagged = items.flatMap((item, i) =>
+    warnings[item.id] ? ["Photo " + (i + 1) + " · " + warnings[item.id]] : [],
+  )
   const tooBig = size > 512 * mb
   const build = async () => {
     if (!items.length || tooBig || busy) return
@@ -369,6 +408,10 @@ export function UploadDialog({ draft, close, created, number }: Props) {
                     key={item.id}
                     file={item.file}
                     index={i}
+                    issue={warnings[item.id]}
+                    checked={(issue) => {
+                      if (issue) setWarnings((prev) => ({ ...prev, [item.id]: issue }))
+                    }}
                     remove={() => {
                       setItems((prev) => prev.filter((x) => x.id !== item.id))
                       setError("")
@@ -408,6 +451,19 @@ export function UploadDialog({ draft, close, created, number }: Props) {
               Take photo
             </button>
           </div>
+          {flagged.length > 0 && (
+            <details className="photoReview">
+              <summary>
+                Review {flagged.length} {flagged.length === 1 ? "photo" : "photos"} for image quality
+              </summary>
+              <p>Check these views for blur or exposure. You can still build the twin.</p>
+              <ul>
+                {flagged.map((issue) => (
+                  <li key={issue}>{issue}</li>
+                ))}
+              </ul>
+            </details>
+          )}
           {count === 0 && !loading && !source ? (
             <button className="optionLine" type="button" onClick={practicePhotos}>
               <Images />
@@ -432,6 +488,12 @@ export function UploadDialog({ draft, close, created, number }: Props) {
                 </span>
               </div>
             )
+          )}
+          {onDevice && count === 0 && !loading && !source && (
+            <button className="textButton restoreLink" type="button" onClick={restore}>
+              <Archive />
+              Restore a .twinspace backup
+            </button>
           )}
         </fieldset>
         <ErrorLine

@@ -1,6 +1,9 @@
 import { useState, type ReactNode } from "react"
 import {
   ArrowRight,
+  Archive,
+  Building2,
+  FolderInput,
   Box,
   Camera,
   ChartScatter,
@@ -41,16 +44,31 @@ export function ExportDialog({
   const [error, setError] = useState("")
   const choices: [ExportKind, ReactNode, string, string][] = [
     ["glb", <Box />, "3D model", "Textured mesh with scale and annotation metadata"],
+    [
+      "ifc",
+      <Building2 />,
+      "BIM reference",
+      twin.studio.scale
+        ? "IFC4 surface, asset locations, measurements and work orders"
+        : "Set a known length in Twin details to export in metres",
+    ],
     ["ply", <ChartScatter />, "Point cloud", "Colored points for CloudCompare or MeshLab"],
     ["png", <Image />, "Snapshot", "Current camera view without the studio controls"],
     ["json", <Code2 />, "Project data", "Camera poses, measurements and pins"],
   ]
+  if (!twin.sample && (!twin.role || twin.role === "owner"))
+    choices.push([
+      "twinspace",
+      <Archive />,
+      "Project backup",
+      "Photos, model, scale, assets, work orders and readings",
+    ])
   async function run() {
     setBusy(true)
     try {
       await exportProject(twin, kind, snapshot)
       close()
-      notify("Exported " + kind.toUpperCase())
+      notify(kind === "twinspace" ? "Project backup downloaded" : "Exported " + kind.toUpperCase())
     } catch (e) {
       setError(niceError(e))
       setBusy(false)
@@ -60,7 +78,16 @@ export function ExportDialog({
     <Modal title="Export twin" description={twin.name} close={close} locked={busy}>
       <div className="choices">
         {choices.map(([id, icon, title, description]) => (
-          <button key={id} onClick={() => setKind(id)} aria-pressed={kind === id} className="optionLine">
+          <button
+            disabled={id === "ifc" && !twin.studio.scale}
+            key={id}
+            onClick={() => {
+              setError("")
+              setKind(id)
+            }}
+            aria-pressed={kind === id}
+            className="optionLine"
+          >
             {icon}
             <span>
               <b>
@@ -79,20 +106,102 @@ export function ExportDialog({
             : "The model uses relative units. Set a known length with the ruler to export in metres."}
         </p>
       )}
+      {kind === "ifc" && (
+        <p className="helper">
+          Local Z-up coordinates in metres. This file contains a reference mesh and work records,
+          including names and notes. No photo textures or device keys.
+        </p>
+      )}
+      {kind === "twinspace" && (
+        <p className="helper">
+          This file contains unencrypted photos and site data. Keep it private. Restore in the on-device
+          edition. Device keys and team access are excluded.
+        </p>
+      )}
       <ErrorLine text={error} />
       <footer>
         <button className="secondary" onClick={close} disabled={busy}>
           Cancel
         </button>
         <button className="primary" onClick={run} disabled={busy}>
-          {busy ? <Spin /> : <Download />}Download {kind.toUpperCase()}
+          {busy ? <Spin /> : <Download />}Download {kind === "twinspace" ? "backup" : kind.toUpperCase()}
         </button>
       </footer>
     </Modal>
   )
 }
 
-export function DeviceDialog({ close, projects }: { close: () => void; projects: number }) {
+export function RestoreDialog({
+  file,
+  close,
+  created,
+}: {
+  file?: File
+  close: () => void
+  created: (t: Twin) => void
+}) {
+  const [source, setSource] = useState(file)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  async function restore() {
+    if (!source || busy) return
+    setBusy(true)
+    setError("")
+    try {
+      created(await api.restore(source))
+    } catch (e) {
+      setError(niceError(e))
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal
+      title="Restore a backup"
+      description="Open a .twinspace file as a new project in this browser."
+      close={close}
+      locked={busy}
+    >
+      <label className="restorePicker">
+        <FolderInput />
+        <span>{source?.name || "Choose a .twinspace backup"}</span>
+        <input
+          type="file"
+          aria-label="Choose backup"
+          disabled={busy}
+          accept=".twinspace"
+          onChange={(e) => {
+            setSource(e.target.files?.[0])
+            setError("")
+          }}
+        />
+      </label>
+      <p className="helper">
+        Only open a backup from a trusted source. Existing projects stay intact. Restored readings are
+        historical and devices are disconnected.
+      </p>
+      <ErrorLine text={error} />
+      <footer>
+        <button className="secondary" disabled={busy} onClick={close}>
+          Cancel
+        </button>
+        <button className="primary" onClick={restore} disabled={!source || busy}>
+          {busy ? <Spin /> : <Archive />}
+          {busy ? "Verifying backup…" : "Restore copy"}
+        </button>
+      </footer>
+    </Modal>
+  )
+}
+
+export function DeviceDialog({
+  close,
+  projects,
+  restore,
+}: {
+  close: () => void
+  projects: number
+  restore: () => void
+}) {
   return (
     <Modal
       title="Storage & privacy"
@@ -110,8 +219,8 @@ export function DeviceDialog({ close, projects }: { close: () => void; projects:
           browser profile. Anyone with access to the profile can view them.
         </li>
         <li>
-          <b>Export important work.</b> Save a GLB model and project data before clearing site storage.
-          Private browsing or low disk space can cause projects to disappear.
+          <b>Export important work.</b> Use Export → Project backup before clearing site storage. Private
+          browsing or low disk space can cause projects to disappear.
         </li>
       </ol>
       <div className="tip">
@@ -119,6 +228,14 @@ export function DeviceDialog({ close, projects }: { close: () => void; projects:
         No account is required. Automatic device readings and account sync are available in the
         self-hosted edition.
       </div>
+      <button className="optionLine restoreLink" onClick={restore}>
+        <Archive />
+        <span>
+          <b>Restore a backup</b>
+          <small>Add a .twinspace project to this browser</small>
+        </span>
+        <ChevronRight />
+      </button>
       <footer>
         <a className="textButton" target="_blank" rel="noreferrer" href="/engine/licenses.txt">
           Engine licenses
@@ -334,7 +451,10 @@ export function Guide({
               ["Recenter", "Double-click a surface"],
               ["Fit model", "F"],
               ["Measure", "M, then pick two points"],
+              ["Area", "A, pick corners, then Enter"],
+              ["Undo a corner", "Backspace"],
               ["Add a pin", "P, then pick a surface"],
+              ["Operations", "Assets, work orders and reports"],
               ["Exit a tool", "Escape"],
             ].map(([label, hint]) => (
               <div key={label}>

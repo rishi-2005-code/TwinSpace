@@ -1,4 +1,4 @@
-"""Project lifecycle. Every read, mutation and file fetch checks the current owner."""
+"""Project lifecycle. Every read, mutation and file fetch checks the current project role."""
 
 import asyncio
 import json
@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from .accounts import user
+from .collaboration import accessible, activity, describe_changes, protect_records
 from .config import MAX_BATCH, MAX_FILE, MAX_JOBS, MAX_PHOTOS, MAX_PROJECTS
 from .photos import PhotoError, normalize
 from .schemas import Category, Change, Name
@@ -23,10 +24,7 @@ photo_slots = asyncio.Semaphore(2)
 
 
 def owned(db, owner: str, pid: str):
-    row = db.execute("SELECT * FROM projects WHERE owner=? AND id=?", (owner, pid)).fetchone()
-    if not row:
-        raise HTTPException(404, "Project not found.")
-    return row
+    return accessible(db, owner, pid, "owner")
 
 
 def capacity(db, owner: str, creating=True):
@@ -130,6 +128,7 @@ async def create(request: Request, owner: str = Depends(user)):
                        VALUES (?,?,?,?,?,?,'queued','Waiting to build',?,?)""",
                 (uid, owner, name, category, stamp, stamp, json.dumps(photos), json.dumps(EMPTY)),
             )
+            activity(db, uid, owner, "created", f"Created project with {len(photos)} photos")
             item = public_project(owned(db, owner, uid))
         queued = True
         request.app.state.jobs.changed.set()
@@ -144,13 +143,13 @@ async def create(request: Request, owner: str = Depends(user)):
 @router.get("/{pid}")
 def get_project(pid: str, owner: str = Depends(user)):
     with connect() as db:
-        return public_project(owned(db, owner, pid))
+        return public_project(accessible(db, owner, pid))
 
 
 @router.patch("/{pid}")
 def change_project(pid: str, change: Change, owner: str = Depends(user)):
     with connect(write=True) as db:
-        row = owned(db, owner, pid)
+        row = accessible(db, owner, pid, "editor")
         if row["revision"] != change.revision:
             raise HTTPException(
                 409, "This twin was updated elsewhere. Reload it before making more changes."
@@ -159,9 +158,17 @@ def change_project(pid: str, change: Change, owner: str = Depends(user)):
             raise HTTPException(409, "Wait until the build is ready.")
         studio = row["studio"]
         if change.studio:
+            protect_records(row, change.studio)
             keep = {m.id for m in change.studio.marks if m.kind == "pin" and m.state == "sensor"}
             old = {m["id"] for m in json.loads(studio)["marks"] if m.get("state") == "sensor"}
             for pin in old - keep:
+                if (
+                    row["role"] != "owner"
+                    and db.execute(
+                        "SELECT 1 FROM ingests WHERE project=? AND pin=?", (pid, pin)
+                    ).fetchone()
+                ):
+                    raise HTTPException(403, "Only the owner can remove a connected sensor.")
                 db.execute("DELETE FROM readings WHERE project=? AND pin=?", (pid, pin))
                 db.execute("DELETE FROM ingests WHERE project=? AND pin=?", (pid, pin))
             studio = change.studio.model_dump_json()
@@ -170,7 +177,8 @@ def change_project(pid: str, change: Change, owner: str = Depends(user)):
                       WHERE id=?""",
             (change.name or row["name"], change.category or row["category"], now(), studio, pid),
         )
-        return public_project(owned(db, owner, pid))
+        activity(db, pid, owner, "edited", describe_changes(row, change))
+        return public_project(accessible(db, owner, pid))
 
 
 @router.delete("/{pid}", status_code=204)
@@ -198,6 +206,7 @@ async def control(pid: str, action: str, request: Request, owner: str = Depends(
                       attempt=attempt+1,updated=? WHERE id=?""",
             (state, stage, now(), pid),
         )
+        activity(db, pid, owner, action, "Build cancelled" if action == "cancel" else "Restarted build")
         item = public_project(owned(db, owner, pid))
     request.app.state.jobs.changed.set()
     return item
@@ -206,7 +215,7 @@ async def control(pid: str, action: str, request: Request, owner: str = Depends(
 @router.get("/{pid}/files/{collection}/{name}")
 def file(pid: str, collection: str, name: str, owner: str = Depends(user)):
     with connect() as db:
-        row = owned(db, owner, pid)
+        row = accessible(db, owner, pid)
     if collection == "output" and row["status"] == "ready" and name in ("model.glb", "cloud.ply"):
         media = "model/gltf-binary" if name.endswith(".glb") else "application/octet-stream"
     elif collection in ("images", "thumbs") and name in {

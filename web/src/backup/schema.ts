@@ -1,0 +1,225 @@
+import {
+  categories,
+  priorities,
+  systems,
+  distance,
+  type Twin,
+  type Studio,
+  type Mark,
+  type Order,
+  type Asset,
+  type Vec,
+  type Sensors,
+  type Result,
+} from "../types"
+import { addDays, validTag } from "../operations/records"
+import { polygon } from "../operations/geometry"
+
+// A backup may come from outside this browser. Copy only well-formed fields.
+// Never trust a project ID, permissions, API keys, URLs or status from the file.
+export function check(ok: unknown, message = "This file contains invalid project data."): asserts ok {
+  if (!ok) throw new Error(message)
+}
+function dict(raw: unknown) {
+  check(raw !== null && typeof raw === "object" && !Array.isArray(raw))
+  return raw as Record<string, unknown>
+}
+function list(raw: unknown, max: number, min = 0): unknown[] {
+  check(Array.isArray(raw) && raw.length <= max && raw.length >= min)
+  return raw
+}
+function str(v: unknown, max = 80, required = false) {
+  check(typeof v === "string" && v.length <= max && (!required || v.trim().length > 0))
+  return v
+}
+function id(v: unknown) {
+  const key = str(v, 64, true)
+  check(/^[A-Za-z0-9_-]+$/.test(key) && !(key in Object.prototype))
+  return key
+}
+function num(v: unknown, min = -1e12, max = 1e12) {
+  check(typeof v === "number" && v >= min && v <= max)
+  return v
+}
+function int(v: unknown, max = Number.MAX_SAFE_INTEGER, min = 0) {
+  const n = num(v, min, max)
+  check(Number.isSafeInteger(n))
+  return n
+}
+function time(v: unknown) {
+  return int(v, 8640000000000000)
+}
+function vec(v: unknown, max = 100): Vec {
+  const [x, y, z] = list(v, 3, 3)
+  return [num(x, -max, max), num(y, -max, max), num(z, -max, max)]
+}
+function choice<const T extends string>(value: unknown, choices: readonly T[]): T {
+  check(typeof value === "string" && choices.includes(value as T))
+  return value as T
+}
+function order(raw: unknown): Order {
+  const o = dict(raw),
+    due = str(o.due, 10, true)
+  check(/^\d{4}-\d\d-\d\d$/.test(due) && !due.startsWith("0000") && addDays(due, 0) === due)
+  const created = time(o.created),
+    finished = o.finished === null ? null : time(o.finished)
+  const status = choice(o.status, ["open", "active", "closed"])
+  const result = o.result === null ? null : choice(o.result, ["passed", "repaired", "attention"])
+  const resolution = str(o.resolution, 800)
+  check(
+    status === "closed"
+      ? result && resolution.trim() && finished !== null && finished >= created
+      : result === null && !resolution && finished === null,
+  )
+  return {
+    id: id(o.id),
+    title: str(o.title, 80, true),
+    assignee: str(o.assignee),
+    due,
+    priority: choice(o.priority, priorities),
+    status,
+    created,
+    finished,
+    result,
+    resolution,
+    interval: int(o.interval, 3650),
+  }
+}
+function equipment(raw: unknown): Asset {
+  const a = dict(raw),
+    tag = str(a.tag, 40, true)
+  check(validTag.test(tag))
+  return {
+    tag,
+    system: choice(a.system, systems),
+    zone: str(a.zone),
+    owner: str(a.owner),
+    criticality: choice(a.criticality, priorities),
+    orders: list(a.orders, 250).map(order),
+  }
+}
+function mark(raw: unknown): Mark {
+  const m = dict(raw)
+  const base = { id: id(m.id), label: str(m.label, 80, true), a: vec(m.a) }
+  const kind = choice(m.kind, ["pin", "distance", "area"])
+  if (kind === "distance") {
+    const b = vec(m.b)
+    check(distance(base.a, b) > 0)
+    return {
+      ...base,
+      kind,
+      b,
+      ...(m.referenceMetres != null
+        ? { referenceMetres: num(m.referenceMetres, Number.MIN_VALUE, 1e9) }
+        : {}),
+    }
+  }
+  if (kind === "area") {
+    const points = list(m.points, 63, 2).map((p) => vec(p))
+    check(!polygon([base.a, ...points]).error)
+    return { ...base, kind, points }
+  }
+  const low = m.low == null ? null : num(m.low),
+    high = m.high == null ? null : num(m.high)
+  check(high === null || low === null || low < high)
+  return {
+    ...base,
+    kind,
+    body: str(m.body, 1500),
+    state: choice(m.state, ["info", "check", "done", "sensor"]),
+    unit: str(m.unit, 16),
+    low,
+    high,
+    ...(m.staleMinutes != null ? { staleMinutes: int(m.staleMinutes, 525600) } : {}),
+    ...(m.asset != null ? { asset: equipment(m.asset) } : {}),
+  }
+}
+function studio(raw: unknown): Studio {
+  const s = dict(raw)
+  const marks = list(s.marks, 250).map(mark)
+  const tags = new Set<string>(),
+    orders = new Set<string>()
+  check(new Set(marks.map((m) => m.id)).size === marks.length)
+  for (const m of marks)
+    if (m.kind === "pin" && m.asset) {
+      const tag = m.asset.tag.toUpperCase()
+      check(!tags.has(tag))
+      tags.add(tag)
+      for (const o of m.asset.orders) {
+        check(!orders.has(o.id) && orders.size < 500)
+        orders.add(o.id)
+      }
+    }
+  return {
+    marks,
+    scale: s.scale === null ? null : num(s.scale, Number.MIN_VALUE, 1e7),
+    unit: choice(s.unit, ["m", "ft"]),
+  }
+}
+function result(raw: unknown, n: number): Result {
+  const r = dict(raw)
+  const mode = choice(r.mode, ["multi", "depth"])
+  const cameras = list(r.cameras, n, 1).map((a) => {
+    const c = dict(a),
+      direction = vec(c.direction, 2),
+      up = vec(c.up, 2)
+    check(Math.abs(Math.hypot(...direction) - 1) < 0.01 && Math.abs(Math.hypot(...up) - 1) < 0.01)
+    check(Math.abs(direction.reduce((sum, v, i) => sum + v * up[i], 0)) < 0.02)
+    return {
+      id: int(c.id, n - 1),
+      position: vec(c.position, 1e5),
+      direction,
+      up,
+      fov: num(c.fov, 0.01, 179.99),
+      aspect: num(c.aspect, 0.1, 10),
+    }
+  })
+  const [a, b] = list(r.bounds, 2, 2)
+  const bounds: [Vec, Vec] = [vec(a), vec(b)]
+  check(bounds[1].every((v, i) => v >= bounds[0][i]) && distance(...bounds) > 0)
+  const registered = int(r.registered, n)
+  check(new Set(cameras.map((c) => c.id)).size === cameras.length)
+  check(mode === "multi" ? registered === cameras.length : registered === 0 && cameras.length === 1)
+  return {
+    mode,
+    cameras,
+    registered,
+    tracks: int(r.tracks, 1e8),
+    bounds,
+    error: r.error === null ? null : num(r.error, 0),
+    faces: int(r.faces, 12e6, 1),
+    points: int(r.points, 8e6, 1),
+    note: r.note === null ? null : str(r.note, 2048),
+    seconds: num(r.seconds, 0),
+    size: int(r.size, 256 * 1024 * 1024, 28),
+  }
+}
+export type Snapshot = Pick<Twin, "name" | "category" | "studio" | "photos"> & { result: Result }
+export function projectData(raw: unknown): Snapshot {
+  const p = dict(raw)
+  const photos = list(p.photos, 80, 1).map((v, i) => {
+    const photo = dict(v)
+    check(photo.id === i)
+    return { id: i, width: int(photo.width, 2048, 128), height: int(photo.height, 2048, 128) }
+  })
+  return {
+    name: str(p.name, 80, true),
+    category: choice(p.category, categories),
+    studio: studio(p.studio),
+    photos,
+    result: result(p.result, photos.length),
+  }
+}
+export function histories(raw: unknown, studio: Studio): Sensors {
+  const values = dict(raw)
+  const sensors: Sensors = {}
+  for (const pin of studio.marks) {
+    if (pin.kind !== "pin" || pin.state !== "sensor" || !Object.hasOwn(values, pin.id)) continue
+    const history = list(dict(values[pin.id]).history, 1000).map((sample) => {
+      const r = dict(sample)
+      return { time: time(r.time), value: num(r.value) }
+    })
+    sensors[pin.id] = { connected: false, history }
+  }
+  return sensors
+}

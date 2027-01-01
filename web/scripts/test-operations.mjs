@@ -1,0 +1,278 @@
+import { strict as assert } from "node:assert"
+import { test } from "node:test"
+import "./test-typescript.mjs"
+const { polygon, dimensions } = await import("../src/operations/geometry.ts")
+const { newAsset, newOrder, orderChange, isoDay, addDays, validateAsset, summary, condition } =
+  await import("../src/operations/records.ts")
+const { coverage, photoConcern } = await import("../src/operations/coverage.ts")
+const { report, csv, dxf, tables } = await import("../src/operations/reports.ts")
+const { projectData, histories } = await import("../src/backup/schema.ts")
+const pump = {
+  id: "hvac",
+  kind: "pin",
+  a: [1, 2, 3],
+  label: "Fan 4",
+  body: "Inspect near roof",
+  unit: "°C",
+  state: "sensor",
+  low: 5,
+  high: 22,
+  staleMinutes: 10,
+  asset: { ...newAsset(), tag: "AHU-1", owner: "Facilities" },
+}
+const area = {
+  id: "zone",
+  kind: "area",
+  label: "Loading dock",
+  a: [0, 0, 0],
+  points: [
+    [2, 0, 0],
+    [2, 0, 3],
+    [0, 0, 3],
+  ],
+}
+const line = { id: "length", kind: "distance", label: "Span", a: [1, 2, 3], b: [4, 5, 6] }
+const model = {
+  name: "Plant 1",
+  category: "Industrial",
+  revision: 2,
+  studio: { marks: [pump, line, area], scale: 0.5, unit: "m" },
+  photos: Array.from({ length: 5 }, (_, id) => ({ id, width: 640, height: 480 })),
+  result: {
+    mode: "multi",
+    bounds: [
+      [-5, -2, -4],
+      [5, 2, 4],
+    ],
+    faces: 450,
+    points: 400,
+    registered: 4,
+    tracks: 351,
+    error: 0.38,
+    seconds: 12,
+    size: 104000,
+    note: null,
+    cameras: [
+      [10, 0, 0],
+      [0, 0, -10],
+      [-10, 0, 0],
+      [0, 0, 10],
+    ].map((position, id) => ({
+      id,
+      position,
+      direction: [0, 0, -1],
+      up: [0, 1, 0],
+      fov: 70,
+      aspect: 4 / 3,
+    })),
+  },
+}
+test("polygon measurements use the tilted 3D plane and reject invalid outlines", () => {
+  const xy = [
+    [0, 0, 0],
+    [4, 0, 0],
+    [4, 3, 0],
+    [0, 3, 0],
+  ]
+  const m = polygon(xy)
+  assert.equal(m.area, 12)
+  assert.equal(m.perimeter, 14)
+  assert.equal(m.error, "")
+  assert.equal(polygon([...xy].reverse()).area, 12)
+  assert.equal(
+    polygon([
+      [0, 0, 0],
+      [1, 0, 0],
+      [1, 3, 4],
+      [0, 3, 4],
+    ]).area,
+    5,
+  )
+  assert.equal(
+    polygon([
+      [0, 0, 0],
+      [4, 0, 0],
+      [4, 3, 0],
+      [2, 1, 0],
+      [0, 3, 0],
+    ]).area,
+    8,
+  )
+  assert(
+    polygon([
+      [0, 0, 0],
+      [4, 0, 0],
+      [4, 3, 2],
+      [0, 3, 0],
+    ]).uneven,
+  )
+  assert.match(
+    polygon([
+      [0, 0, 0],
+      [3, 0, 2],
+      [0, 0, 2],
+      [1, 0, 0],
+    ]).error,
+    /crosses/,
+  )
+  assert(polygon(xy.slice(0, 2)).error)
+  assert(polygon([...xy, xy[0]]).error)
+  assert.equal(dimensions(m.area, model.studio, 2), "3.00 m²")
+  assert.equal(dimensions(m.area, { scale: 0.3048, unit: "ft" }, 2), "12.00 ft²")
+  assert.equal(dimensions(m.area, { scale: null, unit: "ft" }, 2), "12.00 units²")
+})
+test("maintenance scheduling follows calendar days and preserves closed records", () => {
+  const s = model.studio
+  assert.throws(() => validateAsset({ ...pump.asset, tag: "ahu-1" }, s, "other"), /already used/)
+  assert.throws(() => validateAsset({ ...pump.asset, tag: "=SUM()" }, s, "other"), /tag/)
+  const next = {
+    ...newOrder(pump),
+    created: 10,
+    title: " Replace belt ",
+    due: "2001-01-01",
+    interval: 30,
+  }
+  const created = orderChange(s, pump.id, next)
+  assert.equal(s.marks[0].asset.orders.length, 0)
+  assert.equal(summary({ ...model, studio: created }, {}).overdue.length, 1)
+  const active = orderChange(created, pump.id, { ...next, status: "active" })
+  assert.throws(() => orderChange(active, pump.id, next), /progress/)
+  const done = {
+    ...next,
+    status: "closed",
+    finished: new Date("2028-02-27T12:00:00").getTime(),
+    result: "repaired",
+    resolution: "New belt fitted",
+  }
+  assert.throws(() => orderChange(active, pump.id, { ...done, resolution: " " }), /completion note/)
+  const closed = orderChange(active, pump.id, done)
+  const [first, again] = closed.marks[0].asset.orders
+  assert.equal(first.status, "closed")
+  assert.equal(first.title, "Replace belt")
+  assert.equal(again.due, "2028-03-28")
+  assert.notEqual(first.id, again.id)
+  assert.equal(again.assignee, "Facilities")
+  assert.equal(again.finished, null)
+  assert.throws(() => orderChange(closed, pump.id, done), /already closed/)
+  assert.throws(() => orderChange(s, pump.id, { ...next, due: "2027-02-29" }), /valid due/)
+  assert.equal(isoDay(new Date("2028-02-29T12:00:00")), "2028-02-29")
+  assert.equal(addDays("2026-12-31", 1), "2027-01-01")
+})
+test("reading limits are inclusive, stale values and missing entries are distinct", () => {
+  assert.equal(condition(pump, {}).label, "No reading")
+  const recent = (value) => ({ hvac: { connected: true, history: [{ value, time: 1000 }] } })
+  assert.equal(condition(pump, recent(22), 601000).label, "In range")
+  assert.equal(condition(pump, recent(5), 601001).label, "Stale")
+  assert.equal(condition(pump, recent(4), 602000).label, "Stale · Out of range")
+  assert.equal(summary(model, recent(42)).alerts.length, 1)
+  assert.deepEqual(histories(recent(7), model.studio).hvac, {
+    connected: false,
+    history: [{ time: 1000, value: 7 }],
+  })
+})
+test("capture checks warn about dim, washed out and low-contrast photos and missing views", () => {
+  const gray = (v) => photoConcern(new Uint8ClampedArray(4 * 16 * 16).fill(v), 16, 16)
+  assert.equal(gray(5), "Very dark")
+  assert.equal(gray(255), "Very bright")
+  assert.equal(gray(100), "Low contrast")
+  const pixels = new Uint8ClampedArray(4 * 16 * 16)
+  for (let i = 0; i < pixels.length; i++) pixels[i] = ((i >> 2) % 16) * 16
+  assert.equal(photoConcern(pixels, 16, 16), "Soft detail")
+  for (let i = 0; i < pixels.length; i++) pixels[i] = (i >> 2) % 2 ? 210 : 40
+  assert.equal(photoConcern(pixels, 16, 16), "")
+  assert.equal(coverage(model).gap, 90)
+  assert.deepEqual(coverage(model).missing, [5])
+  assert.equal(coverage({ ...model, result: { ...model.result, mode: "depth" } }).gap, null)
+})
+test("CSV and printable inspection reports safely encode user text", () => {
+  const c = csv({
+    labels: ["Name", "Value"],
+    rows: [
+      ['=WEBSERVICE("x")', -8],
+      ["  @SUM(9)", 2],
+      ['a,"b"\nx', null],
+    ],
+  })
+  assert(c.includes(`"'=WEBSERVICE(""x"")",-8`))
+  assert(c.includes(`"'  @SUM(9)",2`))
+  assert(c.includes('"a,""b""\nx"'))
+  const content = report({ ...model, name: "<script>alert(1)</script>" }, {})
+  assert(content.includes("Content-Security-Policy"))
+  assert(content.includes("&lt;script&gt;alert(1)&lt;/script&gt;"))
+  assert(!content.includes("<script>"))
+  assert.equal(tables(model, {}).measurements.rows[1][2], "1.50 m²")
+})
+test("DXF exports actual local CAD coordinates and closed area outlines", () => {
+  const text = dxf(model)
+  assert(text.includes("$INSUNITS\r\n70\r\n6\r\n"))
+  assert(
+    text.includes(
+      "TS_DISTANCE\r\n10\r\n0.5\r\n20\r\n-1.5\r\n30\r\n1\r\n11\r\n2\r\n21\r\n-3\r\n31\r\n2.5",
+    ),
+  )
+  assert.equal(text.match(/\r\nVERTEX\r\n/g).length, 4)
+  assert(
+    !dxf({
+      ...model,
+      studio: { ...model.studio, marks: [{ ...pump, label: "Trap\n0\nLINE\n8" }] },
+    }).includes("\n0\nLINE\n"),
+  )
+})
+test("portable metadata strips permissions, rejects collisions and unsafe values", () => {
+  const clean = projectData({ ...model, role: "owner", sample: true, token: "never" })
+  assert(!("role" in clean || "sample" in clean || "token" in clean))
+  for (const bad of [
+    { ...pump, id: "__proto__" },
+    { ...pump, high: NaN },
+    { ...pump, a: [0, 10, Infinity] },
+    { ...pump, state: "secret" },
+  ]) {
+    assert.throws(() => projectData({ ...model, studio: { ...model.studio, marks: [bad] } }))
+  }
+  assert.throws(() =>
+    projectData({ ...model, studio: { ...model.studio, marks: [pump, { ...pump, id: "id2" }] } }),
+  )
+})
+test("IFC4 reference uses stable unique GUIDs, located assets, linked tasks and encoded text", async () => {
+  const { ifc } = await import("../src/operations/ifc.ts")
+  const { readFile } = await import("node:fs/promises")
+  const file = await readFile(new URL("../public/samples/foundry/model.glb", import.meta.url))
+  const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.length)
+  const order = { ...newOrder(pump), title: "Check fan's mounting" }
+  const sample = {
+    ...model,
+    id: "test",
+    name: "工厂 owner's site",
+    studio: orderChange(model.studio, pump.id, order),
+  }
+  const a = await (await ifc(sample, bytes, new Date(0))).text()
+  const b = await (await ifc(sample, bytes, new Date(0))).text()
+  assert(a === b)
+  const ids = Array.from(a.matchAll(/=IFC[A-Z0-9]+\('([0-3][a-zA-Z0-9_$]{21})',/g), (m) => m[1])
+  assert(ids.length > 10)
+  assert.equal(ids.length, new Set(ids).size)
+  assert(a.includes("FILE_SCHEMA(('IFC4'));"))
+  assert(a.includes("IFCTRIANGULATEDFACESET("))
+  assert(a.includes("IFCRELASSIGNSTOPROCESS("))
+  assert(a.includes("IFCTASK("))
+  assert(a.includes("Check fan''s mounting"))
+  assert(a.includes("\\X2\\5DE55382\\X0\\ owner''s site"))
+  assert(a.includes("IFCCARTESIANPOINT((0.5,-1.5,1.))"))
+  assert(a.includes("IFCAREAMEASURE(1.5)"))
+  await assert.rejects(ifc({ ...sample, studio: { ...sample.studio, scale: null } }, bytes), /Calibrate/)
+})
+test("scale checks compare known distances and fit a single metric scale", async () => {
+  const { scaleCheck, referenceLength, comparison } = await import("../src/operations/scale.ts")
+  const marks = [
+    { ...line, id: "A", a: [0, 0, 0], b: [3, 0, 0], referenceMetres: 6.5 },
+    { ...line, id: "B", a: [0, 0, 0], b: [0, 4, 0], referenceMetres: 7.5 },
+  ]
+  const result = scaleCheck({ ...model.studio, scale: 2, marks })
+  assert.equal(result.fit, (3 * 6.5 + 4 * 7.5) / (9 + 16))
+  assert.equal(result.rmse, 0.5)
+  assert(result.fitRmse < result.rmse)
+  assert.equal(referenceLength("10", "ft"), 3.048)
+  assert.throws(() => referenceLength("0", "m"), /positive/)
+  assert.equal(comparison(marks[1], 2).difference, 0.5)
+  assert.equal(scaleCheck(model.studio).fit, null)
+})

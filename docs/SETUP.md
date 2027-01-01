@@ -62,16 +62,20 @@ Use [localhost:5173](http://localhost:5173). Vite proxies the API to port 8765. 
 
 Use positive integers for resource limits. For native installations, set variables in the process environment before starting Uvicorn. Compose reads the variables exposed in [compose.yaml](../compose.yaml).
 
+## Upgrade from 1.x
+
+Stop the server and take a volume backup. Install both the new API and web build together. On startup SQLite creates the additional membership and activity tables without replacing existing projects. Projects remain private to their original owner until shared. Older clients cannot safely edit new area and equipment records. Reload open clients after updating. Use a pre-upgrade volume snapshot if rolling back.
+
 ## Hosting and privacy
 
 - A single FastAPI process schedules one CPU reconstruction at a time. The server recovers interrupted jobs at startup. Running multiple worker processes or replicas against one volume can cause duplicate builds.
 - The browser sends selected photos to the TwinSpace **server**. Running it locally keeps photos on that computer. A remote installation stores them on its host. The reconstruction worker does not send photos to an external inference API.
 - The server stores normalized images up to 2048 pixels on the longest side, thumbnails, content fingerprints, a lens hint when present, derived geometry and user annotations. Image EXIF, including GPS, is stripped. People, signs, addresses and other sensitive content visible in the pixels remain visible. Exported textures can contain areas beyond the visible mesh.
 - Sessions use an HTTP-only cookie with a 90-day lifetime. Guest projects are associated with that session. Clearing cookies or losing the session can make guest data inaccessible. Create an account first. Registration keeps the current guest projects. Signing into an existing account imports them. Passwords are hashed with Argon2. There is no email password reset.
-- Files and rows are scoped to the owner. Deleting a twin removes its records, keys and sensor data and cleans up its files after any active build stops. Session expiry does not purge saved projects. Backups can retain deleted content. Define a retention policy before inviting users.
+- Only the owner and explicitly authorized team members can access the project, source photos and associated data. See [project roles and activity](OPERATIONS.md#share-on-a-self-hosted-installation). Deleting a twin removes its records, keys and sensor data and cleans up its files after any active build stops. Session expiry does not purge saved projects. Backups can retain deleted content. Define a retention policy before inviting users.
 - For network access use TLS at a trusted reverse proxy. Forward the original host and scheme, trust forwarded headers only from the proxy, permit the chosen upload size with multipart overhead, and allow enough time to read uploads. Forward a valid Content-Length. Do not cache API responses. Never serve the data directory or database as public static files.
 - Guest uploads and account registration are enabled. Before broad public access, add a gateway with access control, rate and storage limits, monitor disk space, and plan backups and abuse handling. The included setup targets a local machine or a trusted team. A static-only site cannot run the worker.
-- Back up the entire data volume while the server is stopped. For a native install, copy the complete data folder including the database and projects. Protect backups like the originals. Restore the folder or volume before restarting. Test restores on a separate instance.
+- Back up the entire data volume while the server is stopped. A portable project backup omits user access, device keys and activity and restores into the on-device edition. For a native install, copy the complete data folder including the database and projects. Protect backups like the originals. Restore the folder or volume before restarting. Test restores on a separate instance.
 
 ## Tests
 
@@ -82,6 +86,7 @@ uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked pytest -q
 npm --prefix web run format:check
+npm --prefix web test
 npm --prefix web run build
 cd web
 npx playwright install chromium

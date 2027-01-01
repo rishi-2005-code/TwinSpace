@@ -65,7 +65,12 @@ def workspace(request: Request, response: Response):
             db.execute("INSERT INTO owners(id,created) VALUES (?,?)", (owner, now()))
             login_cookie(request, response, db, owner)
             row = {"id": owner, "username": None}
-        rows = db.execute("SELECT * FROM projects WHERE owner=? ORDER BY updated DESC", (row["id"],))
+        rows = db.execute(
+            """SELECT p.*,CASE WHEN p.owner=? THEN 'owner' ELSE m.role END AS role
+               FROM projects p LEFT JOIN members m ON p.id=m.project AND m.member=?
+               WHERE p.owner=? OR m.member IS NOT NULL ORDER BY p.updated DESC""",
+            (row["id"],) * 3,
+        )
         return {"username": row["username"], "projects": [public_project(p) for p in rows]}
 
 

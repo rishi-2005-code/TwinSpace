@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import accounts, projects, readings, store
+from . import accounts, collaboration, projects, readings, store
 from .config import MAX_BATCH, WEB
 from .jobs import Queue
 
@@ -27,7 +27,7 @@ async def lifespan(app):
             await task
 
 
-app = FastAPI(title="TwinSpace", version="1.0", lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(title="TwinSpace", version="2.0", lifespan=lifespan, docs_url=None, redoc_url=None)
 
 
 @app.middleware("http")
@@ -49,7 +49,7 @@ async def guard(request: Request, call_next):
     response.headers["x-content-type-options"] = "nosniff"
     response.headers["referrer-policy"] = "no-referrer"
     response.headers["content-security-policy"] = (
-        "default-src 'self'; object-src 'none'; base-uri 'none'; img-src 'self' blob: data:; "
+        "default-src 'self'; frame-ancestors 'none'; form-action 'self'; object-src 'none'; base-uri 'none'; img-src 'self' blob: data:; "
         "style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' blob:"
     )
     return response
@@ -67,6 +67,7 @@ def health():
 
 
 app.include_router(accounts.router)
+app.include_router(collaboration.router)
 app.include_router(projects.router)
 app.include_router(readings.router)
 if (WEB / "index.html").is_file():

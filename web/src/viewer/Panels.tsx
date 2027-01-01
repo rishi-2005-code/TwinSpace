@@ -21,7 +21,6 @@ import {
 } from "lucide-react"
 import {
   date,
-  formatDistance,
   picture,
   type Layers,
   type Mark,
@@ -32,6 +31,7 @@ import {
   type Vec,
 } from "../types"
 import { Icon, Modal } from "../ui"
+import { measureText } from "../operations/geometry"
 import { readingAlarm } from "./Marks"
 
 export type Panel = "layers" | "section" | "details" | "photos" | "marks"
@@ -169,7 +169,7 @@ export function PanelContent(props: Props) {
                 {p.sample ? " · Sample" : " · " + date(p.created)}
               </small>
             </div>
-            {!p.sample && (
+            {!p.sample && p.role !== "viewer" && (
               <Icon label="Edit project" onClick={props.rename}>
                 <Pencil />
               </Icon>
@@ -237,12 +237,16 @@ export function PanelContent(props: Props) {
               <ChevronRight />
             </button>
           )}
-          <button className="panelOption" onClick={props.calibrate}>
+          <button disabled={p.role === "viewer"} className="panelOption" onClick={props.calibrate}>
             <Ruler />
             Set model scale
             <ChevronRight />
           </button>
-          <button className="secondary full" onClick={props.rebuild}>
+          <button
+            disabled={!!p.role && p.role !== "owner"}
+            className="secondary full"
+            onClick={props.rebuild}
+          >
             {p.sample ? <ScanLine /> : <Plus />}
             {p.sample ? "Try practice build" : "Add photos & rebuild"}
           </button>
@@ -262,7 +266,11 @@ export function PanelContent(props: Props) {
               </button>
             ))}
           </div>
-          <button className="secondary full" onClick={props.rebuild}>
+          <button
+            disabled={!!p.role && p.role !== "owner"}
+            className="secondary full"
+            onClick={props.rebuild}
+          >
             <Plus />
             Add photos & rebuild
           </button>
@@ -324,8 +332,8 @@ export function PanelContent(props: Props) {
                   <button onClick={() => props.edit(m)}>
                     <b>{m.label}</b>
                     <small className={alarm ? "alarm" : ""}>
-                      {m.kind === "distance"
-                        ? formatDistance(m, studio)
+                      {m.kind !== "pin"
+                        ? measureText(m, studio)
                         : m.state === "sensor"
                           ? latest
                             ? latest.value + " " + m.unit
@@ -343,7 +351,7 @@ export function PanelContent(props: Props) {
               )
             })
           )}
-          <button className="secondary full" onClick={props.pin}>
+          <button disabled={p.role === "viewer"} className="secondary full" onClick={props.pin}>
             <Plus />
             Add a pin
           </button>

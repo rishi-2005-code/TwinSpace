@@ -25,7 +25,46 @@ export type Result = {
   seconds: number
   size: number
 }
+export const systems = [
+  "Mechanical",
+  "Electrical",
+  "HVAC",
+  "Plumbing",
+  "Structure",
+  "Fire safety",
+  "Controls",
+  "Other",
+] as const
+export const priorities = ["low", "normal", "high", "critical"] as const
+export type Priority = (typeof priorities)[number]
+export type Order = {
+  id: string
+  title: string
+  due: string
+  assignee: string
+  priority: Priority
+  status: "open" | "active" | "closed"
+  created: number
+  finished: number | null
+  result: "passed" | "repaired" | "attention" | null
+  resolution: string
+  interval: number
+}
+export type Asset = {
+  tag: string
+  system: (typeof systems)[number]
+  zone: string
+  owner: string
+  criticality: Priority
+  orders: Order[]
+}
+export type AssetPin = Pin & { asset: Asset }
+export type Member = { username: string; role: "editor" | "viewer" }
+export type Team = { owner: string | null; members: Member[] }
+export type ActivityEntry = { id: number; time: number; actor: string; action: string; summary: string }
 export type Pin = {
+  asset?: Asset | null
+  staleMinutes?: number
   id: string
   kind: "pin"
   a: Vec
@@ -36,8 +75,16 @@ export type Pin = {
   low: number | null
   high: number | null
 }
-export type Measurement = { id: string; kind: "distance"; a: Vec; b: Vec; label: string }
-export type Mark = Pin | Measurement
+export type Measurement = {
+  referenceMetres?: number | null
+  id: string
+  kind: "distance"
+  a: Vec
+  b: Vec
+  label: string
+}
+export type Area = { id: string; kind: "area"; label: string; a: Vec; points: Vec[] }
+export type Mark = Pin | Measurement | Area
 export type Studio = { marks: Mark[]; scale: number | null; unit: "m" | "ft" }
 export type Twin = {
   id: string
@@ -54,12 +101,13 @@ export type Twin = {
   studio: Studio
   revision: number
   sample?: boolean
+  role?: "owner" | "editor" | "viewer"
 }
 export type Workspace = { username: string | null; projects: Twin[] }
 export type Change = Partial<Pick<Twin, "name" | "category" | "studio">>
 export type Reading = { time: number; value: number }
 export type Sensors = Record<string, { connected: boolean; history: Reading[] }>
-export type Tool = "orbit" | "pan" | "pin" | "measure" | "scale"
+export type Tool = "orbit" | "pan" | "pin" | "measure" | "scale" | "area"
 export type Mode = "model" | "points" | "wireframe"
 export type Section = { axis: "x" | "y" | "z"; value: number; flipped: boolean }
 export type Layers = { grid: boolean; pins: boolean; shadows: boolean; cameras: boolean }

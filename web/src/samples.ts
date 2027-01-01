@@ -1,3 +1,4 @@
+import { addDays, isoDay } from "./operations/records"
 import data from "./samples.json"
 import type { Category, Pin, Twin, Vec } from "./types"
 
@@ -49,6 +50,38 @@ export const examples: Twin[] = scenes.map(([id, name, category, annotations]) =
     low: null,
     high: null,
   }))
+  if (id === "foundry") {
+    const today = isoDay()
+    const units = [
+      ["ENT-01", "Structure", "Office wing", "Site team", "normal", "Check entry hardware", 7],
+      ["AHU-02", "HVAC", "Loading hall", "Maintenance", "high", "Inspect roof fans", -2],
+      ["RFM-03", "Structure", "Production bay", "Facilities", "normal", "Check roof seals", 14],
+    ] as const
+    units.forEach(([tag, system, zone, owner, criticality, title, offset], i) => {
+      marks[i].asset = {
+        tag,
+        system,
+        zone,
+        owner,
+        criticality,
+        orders: [
+          {
+            id: "example-task-" + i,
+            title,
+            due: addDays(today, offset),
+            priority: criticality,
+            status: i === 0 ? "active" : "open",
+            created: Date.now() - 7 * 86400000,
+            finished: null,
+            resolution: "",
+            assignee: owner,
+            result: null,
+            interval: i === 1 ? 30 : 90,
+          },
+        ],
+      }
+    })
+  }
   return {
     id,
     name,

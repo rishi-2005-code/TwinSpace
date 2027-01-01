@@ -78,6 +78,22 @@ def initialize():
           );
           CREATE INDEX IF NOT EXISTS owner_updated ON projects(owner,updated DESC);
           CREATE INDEX IF NOT EXISTS job_order ON projects(status,updated);
+          CREATE TABLE IF NOT EXISTS members (
+            project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            member TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            role TEXT NOT NULL CHECK(role IN ('viewer', 'editor')),
+            PRIMARY KEY(project,member)
+          );
+          CREATE INDEX IF NOT EXISTS member_projects ON members(member,project);
+          CREATE TABLE IF NOT EXISTS activity (
+            id INTEGER PRIMARY KEY,
+            project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            time INTEGER NOT NULL,
+            actor TEXT NOT NULL,
+            action TEXT NOT NULL,
+            summary TEXT NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS project_activity ON activity(project,id DESC);
           CREATE TABLE IF NOT EXISTS ingests (
             project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
             pin TEXT NOT NULL,
@@ -136,6 +152,7 @@ def public_project(row: sqlite3.Row):
     )
     return {
         **{k: row[k] for k in fields},
+        "role": row["role"],
         "photos": [{k: p[k] for k in ("id", "width", "height")} for p in json.loads(row["photos"])],
         "result": json.loads(row["result"]) if row["result"] else None,
         "studio": json.loads(row["studio"]),

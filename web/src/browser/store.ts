@@ -212,7 +212,8 @@ export async function sensors(id: string): Promise<Sensors> {
   return (await (await db).get("readings", id)) ?? {}
 }
 export async function record(pid: string, id: string, value: number) {
-  if (!Number.isFinite(value)) throw new Error("Enter a number.")
+  if (!Number.isFinite(value) || Math.abs(value) > 1e12)
+    throw new Error("Use a reading between −10¹² and 10¹².")
   const tx = (await db).transaction(["projects", "readings"], "readwrite")
   const p = await tx.objectStore("projects").get(pid)
   if (!p || !p.studio.marks.some((m) => m.id === id && m.kind === "pin" && m.state === "sensor"))
@@ -221,12 +222,12 @@ export async function record(pid: string, id: string, value: number) {
   const all = (await store.get(pid)) ?? {}
   const readings = all[id]?.history ?? []
   readings.push({ value, time: Date.now() })
-  all[id] = { connected: false, history: readings.slice(-500) }
+  all[id] = { connected: false, history: readings.slice(-1000) }
   await store.put(all, pid)
   await tx.done
 }
 
-async function prepare(file: File): Promise<PhotoData> {
+async function prepare(file: File, verified = false): Promise<PhotoData> {
   if (!file.size || file.size > 32 * 1024 * 1024) throw new Error("Choose images up to 32 MB each.")
   const bitmap = await createImageBitmap(file).catch(() => {
     throw new Error(
@@ -254,7 +255,11 @@ async function prepare(file: File): Promise<PhotoData> {
       return { width, height, blob }
     }
     // Canvas re-encoding applies EXIF orientation and drops location metadata.
-    const { width, height, blob: full } = await resize(1800, 0.95)
+    const {
+      width,
+      height,
+      blob: full,
+    } = verified ? { width: w, height: h, blob: file } : await resize(1800, 0.95)
     const { blob: thumb } = await resize(384, 0.84)
     const bytes = await crypto.subtle.digest("SHA-256", await full.arrayBuffer())
     const hash = Array.from(new Uint8Array(bytes), (v) => v.toString(16).padStart(2, "0")).join("")
@@ -336,4 +341,49 @@ export async function upload(
   attach(project.id, { images })
   schedule(project)
   return project
+}
+
+// A restore is a new private object with a fresh ID and no attached devices.
+// Finish all parsing and decoding before the single database transaction.
+export async function restore(file: File): Promise<Twin> {
+  const { readArchive } = await import("../backup/format")
+  const { project, sensors, glb, ply, photos } = await readArchive(file)
+  const images: PhotoData[] = []
+  for (const [i, full] of photos.entries()) {
+    const image = await prepare(
+      new File([full], "Photo " + (i + 1) + ".jpg", { type: "image/jpeg" }),
+      true,
+    )
+    if (image.width !== project.photos[i].width || image.height !== project.photos[i].height)
+      throw new Error("Photo dimensions do not match this backup.")
+    images.push(image)
+  }
+  const twin: Project = {
+    ...project,
+    name: project.name.slice(0, 69) + " · Restored",
+    id: uuid(),
+    attempt: uuid(),
+    created: Date.now(),
+    updated: Date.now(),
+    status: "ready",
+    revision: 0,
+    stage: "Ready",
+    progress: 100,
+    error: null,
+  }
+  const files = { images, glb, ply }
+  try {
+    const tx = (await db).transaction(["projects", "files", "readings"], "readwrite")
+    await Promise.all([
+      tx.objectStore("projects").add(twin),
+      tx.objectStore("files").add(files, twin.id),
+      tx.objectStore("readings").add(sensors, twin.id),
+      tx.done,
+    ])
+  } catch (error) {
+    if (quota(error)) throw new Error(storageMessage)
+    throw error
+  }
+  attach(twin.id, files)
+  return twin
 }
