@@ -46,3 +46,26 @@ def test_device_retries_are_key_scoped_and_do_not_append(client, feed):
     assert client.post(url, json=body, headers=headers).status_code == 401
     assert client.post(url, json=body, headers={"Authorization": "Bearer " + key}).status_code == 201
     assert "eventId" not in client.get(uri + "/sensors").text
+
+
+def test_observation_delay_and_measurement_order(client, feed):
+    uri, url, headers, clock = feed
+    stamp = clock[0]
+    item = {"value": 8, "eventId": "delayed", "observedAt": stamp - 20000}
+    for value in (stamp + 1, stamp - 86400001, 1.75, False):
+        assert client.post(url, json={**item, "observedAt": value}, headers=headers).status_code == 422
+    first = client.post(url, json=item, headers=headers)
+    assert first.json() == {"time": stamp - 20000, "received": stamp, "value": 8}
+    clock[0] += 2000
+    assert client.post(url, json=item, headers=headers).json() == first.json()
+    assert client.post(url, json={**item, "observedAt": stamp}, headers=headers).status_code == 409
+    assert (
+        client.post(
+            url, json={**item, "eventId": "older", "observedAt": stamp - 21000}, headers=headers
+        ).status_code
+        == 409
+    )
+    assert client.post(url, json={"value": 10}, headers=headers).is_success
+    history = client.get(uri + "/sensors").json()["pump"]["history"]
+    assert [r["time"] for r in history] == [stamp - 20000, stamp + 2000]
+    assert history[0]["received"] == stamp

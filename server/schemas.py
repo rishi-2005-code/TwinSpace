@@ -209,3 +209,4 @@ class Reading(Data):
 
 class DeviceReading(Reading):
     eventId: Id | None = None
+    observedAt: int | None = Field(default=None, strict=True, ge=0, le=8640000000000000)

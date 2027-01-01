@@ -136,6 +136,8 @@ def initialize():
         columns = {row["name"] for row in db.execute("PRAGMA table_info(readings)")}
         if "source" not in columns:
             db.execute("ALTER TABLE readings ADD COLUMN source TEXT NOT NULL DEFAULT 'unknown'")
+        if "observed" not in columns:
+            db.execute("ALTER TABLE readings ADD COLUMN observed INTEGER")
         if "event" not in columns:
             db.execute("ALTER TABLE readings ADD COLUMN event TEXT")
         db.execute(

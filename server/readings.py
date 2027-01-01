@@ -22,23 +22,29 @@ def require_sensor(row, pin):
         raise HTTPException(404, "Sensor pin not found.")
 
 
-def add(db, pid, pin, value, source="manual", event=None):
+def add(db, pid, pin, value, source="manual", event=None, observed=None):
     stamp = now()
     prev = db.execute(
-        "SELECT time FROM readings WHERE project=? AND pin=? ORDER BY id DESC LIMIT 1", (pid, pin)
+        "SELECT time,COALESCE(observed,time) FROM readings WHERE project=? AND pin=? ORDER BY id DESC LIMIT 1",
+        (pid, pin),
     ).fetchone()
+    measured = stamp if observed is None else observed
+    if measured > stamp or measured < stamp - 86400000:
+        raise HTTPException(422, "Observation time must be within the past 24 hours.")
     if prev and stamp - prev[0] < 1000:
         raise HTTPException(429, "Wait a second between readings.", headers={"Retry-After": "1"})
+    if prev and measured <= prev[1]:
+        raise HTTPException(409, "This observation is older than the latest stored measurement.")
     db.execute(
-        "INSERT INTO readings(project,pin,time,value,source,event) VALUES (?,?,?,?,?,?)",
-        (pid, pin, stamp, value, source, event),
+        "INSERT INTO readings(project,pin,time,value,source,event,observed) VALUES (?,?,?,?,?,?,?)",
+        (pid, pin, stamp, value, source, event, observed),
     )
     db.execute(
         """DELETE FROM readings WHERE project=? AND pin=? AND id<=(
                SELECT id FROM readings WHERE project=? AND pin=? ORDER BY id DESC LIMIT 1 OFFSET 1000)""",
         (pid, pin, pid, pin),
     )
-    return {"time": stamp, "value": value}
+    return {"time": measured, "value": value, "received": stamp}
 
 
 @router.post("/projects/{pid}/sensors/{pin}/key")
@@ -79,7 +85,7 @@ def values(pid: str, owner: str = Depends(user), full: bool = False):
                 continue
             pin = mark["id"]
             history = db.execute(
-                """SELECT time,value,source FROM readings WHERE project=? AND pin=?
+                """SELECT COALESCE(observed,time) AS time,time AS received,value,source FROM readings WHERE project=? AND pin=?
                                     ORDER BY id DESC LIMIT ?""",
                 (pid, pin, 1000 if full else 64),
             )
@@ -107,12 +113,16 @@ def ingest(
         event = digest(key[0] + ":" + reading.eventId) if reading.eventId else None
         if event:
             saved = db.execute(
-                "SELECT time,value FROM readings WHERE project=? AND pin=? AND event=?",
+                "SELECT time,value,observed FROM readings WHERE project=? AND pin=? AND event=?",
                 (pid, pin, event),
             ).fetchone()
             if saved:
-                if saved["value"] != reading.value:
+                if saved["value"] != reading.value or saved["observed"] != reading.observedAt:
                     raise HTTPException(409, "This event ID was used for a different reading.")
                 response.status_code = 200
-                return dict(saved)
-        return add(db, pid, pin, reading.value, "device", event)
+                return {
+                    "time": saved["observed"] if saved["observed"] is not None else saved["time"],
+                    "value": saved["value"],
+                    "received": saved["time"],
+                }
+        return add(db, pid, pin, reading.value, "device", event, reading.observedAt)
