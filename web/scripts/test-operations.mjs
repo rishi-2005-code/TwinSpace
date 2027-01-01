@@ -394,3 +394,17 @@ test("portable projects retain inspection outcomes and reject invalid checklist 
   delete studio.marks[0].asset.orders[0].checks
   assert.equal(read().checks, undefined)
 })
+test("inspection templates cover every trade and create independent pending prompts", async () => {
+  const { systems } = await import("../src/types.ts")
+  const { inspectionTemplate } = await import("../src/operations/inspection.ts")
+  const ids = new Set()
+  for (const system of systems) {
+    for (const item of [...inspectionTemplate(system), ...inspectionTemplate(system)]) {
+      assert(!ids.has(item.id))
+      assert(item.label.length <= 80 && item.label.trim())
+      assert.equal(item.state, "pending")
+      assert.equal(item.note, "")
+      ids.add(item.id)
+    }
+  }
+})
