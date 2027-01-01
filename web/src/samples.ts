@@ -1,7 +1,7 @@
 import { inspectionTemplate } from "./operations/inspection"
 import { addDays, isoDay } from "./operations/records"
 import data from "./samples.json"
-import type { Category, Pin, Twin, Vec, Sensors } from "./types"
+import type { Category, Pin, Twin, Vec, Sensors, SavedView } from "./types"
 
 const scenes: [keyof typeof data, string, Category, [Vec, string, string][]][] = [
   [
@@ -37,6 +37,31 @@ const scenes: [keyof typeof data, string, Category, [Vec, string, string][]][] =
     ],
   ],
 ]
+
+function inspectionRoute(marks: Pin[]): SavedView[] {
+  const stops: [string, Vec][] = [
+    ["Visitor entrance", [-2.8, 1.8, 9.2]],
+    ["Loading hall ventilation", [5.5, 6.4, 2.5]],
+    ["Roof monitor", [0.2, 9.1, 3.2]],
+  ]
+  return stops.map(([name, offset], i) => {
+    const target = marks[i].a
+    return {
+      name,
+      id: "sample-stop-" + i,
+      mode: "model",
+      section: null,
+      layers: { grid: false, cameras: false, shadows: true, pins: true },
+      camera: {
+        position: target.map((n, j) => n + offset[j]) as Vec,
+        target,
+        up: [0, 1, 0],
+        fov: 24,
+        aspect: 1.45,
+      },
+    }
+  })
+}
 
 export const examples: Twin[] = scenes.map(([id, name, category, annotations]) => {
   const { faces, points, scale, offset, bounds, size } = data[id]
@@ -98,7 +123,7 @@ export const examples: Twin[] = scenes.map(([id, name, category, annotations]) =
     sample: true,
     error: null,
     photos: [],
-    studio: { scale, unit: "m", marks },
+    studio: { scale, unit: "m", marks, views: id === "foundry" ? inspectionRoute(marks) : [] },
     result: {
       mode: "example",
       registered: 0,

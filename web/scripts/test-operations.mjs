@@ -768,3 +768,13 @@ test("inspection links contain opaque identifiers and exclude credentials and qu
   for (const bad of ["#project/view/../../etc", "#project/view/foo%00", "#p/view/", "#p/view/foo?code"])
     assert.equal(destination(bad).project, "")
 })
+
+test("Northline inspection stops point at the equipment referenced by the sample", async () => {
+  const { examples } = await import("../src/samples.ts")
+  const { savedView } = await import("../src/backup/schema.ts")
+  const north = examples.find((t) => t.id === "foundry")
+  assert.equal(north.studio.views.length, 3)
+  north.studio.views.forEach((v, i) =>
+    assert.deepEqual(savedView(v).camera.target, north.studio.marks[i].a),
+  )
+})
