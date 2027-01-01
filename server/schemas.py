@@ -1,9 +1,12 @@
 """Validated studio state, independent of the rendering engine."""
 
+import base64
 from datetime import date
+from io import BytesIO
 from math import dist
 from typing import Annotated, Literal
 
+from PIL import Image
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 Category = Literal["Industrial", "Residential", "Commercial", "Public", "Interior", "Other"]
@@ -252,7 +255,64 @@ class SavedView(Data):
     section: Cut | None
 
 
+RoomSpan = Annotated[float, Field(strict=True, ge=5, le=14, allow_inf_nan=False)]
+
+
+class Room(Data):
+    id: Id
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+    use: Literal[
+        "Office",
+        "Workshop",
+        "Storage",
+        "Control room",
+        "Lounge",
+        "Kitchen",
+        "Bedroom",
+        "Gallery",
+        "Empty",
+    ]
+    width: RoomSpan
+    depth: RoomSpan
+    source: int | None = Field(default=None, strict=True, ge=0, le=79)
+    jpeg: str | None = Field(default=None, max_length=600000, min_length=4)
+    panorama: bool = Field(default=False, strict=True)
+
+    @model_validator(mode="after")
+    def reference(self):
+        if self.source is not None and self.jpeg is not None:
+            raise ValueError("Choose one room reference")
+        if self.panorama and self.source is None and self.jpeg is None:
+            raise ValueError("A panorama requires a room photo")
+        if self.jpeg is not None:
+            try:
+                raw = base64.b64decode(self.jpeg, validate=True)
+                if not raw.startswith(b"\xff\xd8\xff") or not raw.endswith(b"\xff\xd9"):
+                    raise ValueError
+                with Image.open(BytesIO(raw), formats=("JPEG",)) as frame:
+                    if max(frame.size) > 2048 or min(frame.size) < 64 or frame.getexif():
+                        raise ValueError
+                    if self.panorama and not (1.93 <= frame.width / frame.height <= 2.07):
+                        raise ValueError
+                    frame.verify()
+            except (OSError, ValueError, Image.DecompressionBombError, SyntaxError, TypeError) as exc:
+                raise ValueError("Invalid JPEG room reference") from exc
+        return self
+
+
 class Studio(Data):
+    rooms: list[Room] = Field(default_factory=list, max_length=24)
+
+    def validate_sources(self, photos: list[dict]):
+        for room in self.rooms:
+            i = room.source
+            if i is None:
+                continue
+            if i >= len(photos) or (
+                room.panorama and not 1.93 <= photos[i]["width"] / max(1, photos[i]["height"]) <= 2.07
+            ):
+                raise ValueError("Choose a valid project photo. Panoramas require a 2:1 image.")
+
     views: list[SavedView] = Field(default_factory=list, max_length=24)
     marks: list[Annotated[Pin | Distance | Area, Field(discriminator="kind")]] = Field(max_length=250)
     scale: float | None = Field(default=None, gt=0, le=1e7, allow_inf_nan=False)
@@ -260,6 +320,10 @@ class Studio(Data):
 
     @model_validator(mode="after")
     def unique(self):
+        if len({r.id for r in self.rooms}) != len(self.rooms):
+            raise ValueError("Repeated room identifier")
+        if sum(len(r.jpeg or "") for r in self.rooms) > 3600000:
+            raise ValueError("Room images exceed the combined limit")
         if len({v.id for v in self.views}) != len(self.views):
             raise ValueError("Repeated view identifier")
         if len({mark.id for mark in self.marks}) != len(self.marks):

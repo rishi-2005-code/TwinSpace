@@ -16,8 +16,8 @@ def project_files(db: sqlite3.Connection):
         if not re.fullmatch("[a-f0-9]{32}", pid):
             raise ValueError("Invalid project directory identifier")
         try:
-            Studio.model_validate_json(studio)
             photos = json.loads(raw)
+            Studio.model_validate_json(studio).validate_sources(photos)
             if not (1 <= len(photos) <= 80) or any(p["id"] != i for i, p in enumerate(photos)):
                 raise ValueError
         except (KeyError, TypeError, ValueError) as exc:

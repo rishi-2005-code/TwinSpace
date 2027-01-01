@@ -165,6 +165,10 @@ def change_project(pid: str, change: Change, owner: str = Depends(user)):
             raise HTTPException(409, "Wait until the build is ready.")
         studio = row["studio"]
         if change.studio:
+            try:
+                change.studio.validate_sources(json.loads(row["photos"]))
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
             protect_records(row, change.studio)
             keep = {m.id for m in change.studio.marks if m.kind == "pin" and m.state == "sensor"}
             old = {m["id"] for m in json.loads(studio)["marks"] if m.get("state") == "sensor"}

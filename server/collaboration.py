@@ -79,6 +79,8 @@ def describe_changes(row, change: Change) -> str:
         before = Studio.model_validate_json(row["studio"]).model_dump(mode="json")
         if change.studio.scale != before["scale"] or change.studio.unit != before["unit"]:
             edits.append("Changed scale or units")
+        if before["rooms"] != [room.model_dump(mode="json") for room in change.studio.rooms]:
+            edits.append(f"Updated walkthrough · {len(change.studio.rooms)} rooms")
         prior_views = {v["id"]: v for v in before["views"]}
         for view in change.studio.views:
             old_view = prior_views.pop(view.id, None)
