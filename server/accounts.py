@@ -148,3 +148,18 @@ def logout(request: Request, response: Response):
         db.execute("DELETE FROM sessions WHERE token=?", (digest(request.cookies[COOKIE]),))
     response.delete_cookie(COOKIE)
     return {"ok": True}
+
+
+@router.delete("/sessions/others")
+def revoke_other_sessions(request: Request):
+    """Keep this browser signed in and revoke its other active session tokens."""
+    with connect(write=True) as db:
+        token = request.cookies.get(COOKIE)
+        row = identity(db, token)
+        if not row or not row["username"]:
+            raise HTTPException(403, "Sign in to manage your sessions.")
+        removed = db.execute(
+            "DELETE FROM sessions WHERE owner=? AND token<>? AND expires>?",
+            (row["id"], digest(token), now()),
+        ).rowcount
+        return {"removed": removed}

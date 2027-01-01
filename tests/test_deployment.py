@@ -70,3 +70,19 @@ def test_session_age_and_cookie_policy(client, monkeypatch):
     with store.connect() as db:
         expires = db.execute("SELECT min(expires) FROM sessions").fetchone()[0]
     assert now + 3600000 <= expires <= store.now() + 3600000
+
+
+def test_revoke_other_sessions(client):
+    from server import store
+
+    credentials = {"username": "Station7", "password": "Station-session-test"}
+    assert client.delete("/api/sessions/others").status_code == 403
+    assert client.post("/api/account/register", json=credentials).is_success
+    first = dict(client.cookies)
+    client.cookies.clear()
+    client.get("/api/workspace")
+    assert client.post("/api/account/login", json=credentials).is_success
+    assert client.delete("/api/sessions/others").json() == {"removed": 1}
+    assert client.get("/api/workspace").json()["username"] == "Station7"
+    with store.connect() as db:
+        assert store.identity(db, first[store.COOKIE]) is None
