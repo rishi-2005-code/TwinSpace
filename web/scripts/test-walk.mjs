@@ -270,3 +270,37 @@ test("instanced room fittings retain their world transformations and release ins
   p.dispose()
   assert.equal(released, 1)
 })
+
+test("metric scan contacts climb steps, block full walls and keep original mesh buffers intact", async () => {
+  const { contact } = await import("../src/walk/contact.ts")
+  const T = await import("three")
+  const world = new T.Group()
+  world.scale.setScalar(2)
+  const wall = new T.Mesh(new T.BoxGeometry(3, 1.5, 0.1))
+  wall.position.set(0, 0.75, -1.5)
+  world.add(wall)
+  const front = Array.from(wall.geometry.index.array)
+  const stepSurface = new T.Mesh(new T.BoxGeometry(3, 0.1, 0.72).toNonIndexed())
+  stepSurface.position.set(0, 0.05, -0.47)
+  world.add(stepSurface)
+  const tests = contact(world)
+  const b = spawn({ x: 0, z: 1, yaw: 0 })
+  let top = 0
+  for (let i = 0; i < 180; i++) {
+    step(b, { ...idle(), forward: 1, jog: true }, 1 / 30, tests.walk)
+    top = Math.max(top, b.y)
+  }
+  assert(Math.abs(top - 0.2) < 1e-4)
+  assert(b.z > -2.68 && b.z < -2.66)
+  assert(Math.abs(b.y) < 1e-6)
+  const hit = tests.hit(new T.Vector3(0, 1.62, 2), new T.Vector3(0, 0, -1), 10)
+  assert(Math.abs(hit.distance - 4.9) < 1e-4)
+  assert.deepEqual(Array.from(wall.geometry.index.array), front)
+  tests.dispose()
+  world.traverse((m) => {
+    if (m instanceof T.Mesh) {
+      m.geometry.dispose()
+      m.material.dispose()
+    }
+  })
+})
