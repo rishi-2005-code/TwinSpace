@@ -1,7 +1,16 @@
+import { Checklist } from "./Checklist"
 import { useState } from "react"
 import { ArrowLeft, ClipboardCheck, CheckCircle2, Play, CalendarClock } from "lucide-react"
 import { priorities, type AssetPin, type Order, type Studio, niceError } from "../types"
-import { dayLabel, orderChange, newOrder, outcomes, orderStates } from "./records"
+import {
+  dayLabel,
+  orderChange,
+  newOrder,
+  outcomes,
+  orderStates,
+  inspectOrder,
+  validateInspection,
+} from "./records"
 import { ErrorLine, Spin } from "../ui"
 
 type Props = {
@@ -47,6 +56,17 @@ export function OrderEditor({ assets, studio, initial, readOnly, save, back, don
       setError(niceError(e))
     } finally {
       lock(false)
+    }
+  }
+  const failures = inspectOrder(order).failed.length
+  function beginClose() {
+    try {
+      validateInspection({ ...order, status: "closed", result: "attention" })
+      if (failures) patch({ result: "attention" })
+      setClosing(true)
+      setError("")
+    } catch (e) {
+      setError(niceError(e))
     }
   }
   const locked = closed || readOnly
@@ -151,6 +171,12 @@ export function OrderEditor({ assets, studio, initial, readOnly, save, back, don
             </label>
           </div>
         </fieldset>
+        <Checklist
+          system={(assets.find((p) => p.id === pinId) ?? initial.pin).asset.system}
+          locked={locked || busy || closing}
+          order={order}
+          update={(checks) => patch({ checks })}
+        />
         {order.interval > 0 && (
           <p className="helper">
             <CalendarClock />A new order is due {order.interval} days after completion.
@@ -183,7 +209,7 @@ export function OrderEditor({ assets, studio, initial, readOnly, save, back, don
                   Select an outcome
                 </option>
                 {Object.entries(outcomes).map(([key, text]) => (
-                  <option key={key} value={key}>
+                  <option key={key} value={key} disabled={!!failures && key !== "attention"}>
                     {text}
                   </option>
                 ))}
@@ -233,7 +259,7 @@ export function OrderEditor({ assets, studio, initial, readOnly, save, back, don
                     type="button"
                     className="secondary"
                     disabled={busy || !order.title.trim() || !order.due}
-                    onClick={() => setClosing(true)}
+                    onClick={beginClose}
                   >
                     <CheckCircle2 />
                     Close order

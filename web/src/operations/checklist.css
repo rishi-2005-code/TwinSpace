@@ -1,0 +1,102 @@
+.inspectionList {
+  border: 1px solid #e2e0ec;
+  border-radius: 12px;
+  padding: 14px;
+  margin: 16px 0;
+  font-size: 13px;
+}
+.inspectionList header,
+.inspectionList header b,
+.inspectionList .checkRecord {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.inspectionList header,
+.inspectionList .checkRecord {
+  justify-content: space-between;
+}
+.inspectionList header span,
+.inspectionList p {
+  font-size: 12px;
+  color: #645f78;
+}
+.inspectionList p {
+  margin: 8px 0 0;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.inspectionList .checkRecord p {
+  margin: 0;
+  width: 100%;
+}
+.inspectionList .checkRecord b {
+  overflow-wrap: anywhere;
+}
+.inspectionList svg {
+  width: 16px;
+  height: 16px;
+}
+.inspectionList .checkRecord,
+.checkItem {
+  border-top: 1px solid #e8e6f1;
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.inspectionList .failed {
+  color: #ae3318;
+  font-weight: 600;
+}
+.inspectionList .passed {
+  color: #04775e;
+}
+.checkItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px 32px;
+  gap: 7px;
+}
+.checkItem button {
+  display: grid;
+  place-items: center;
+  color: #655f76;
+  border-radius: 8px;
+}
+.checkItem button:hover {
+  background: #f6f4fc;
+  color: #ae3318;
+}
+.checkItem :is(input, select) {
+  min-width: 0;
+  font-size: 13px;
+  width: 100%;
+}
+.checkItem .checkNote {
+  grid-column: 1/-1;
+  font-size: 12px;
+}
+.orderEdit .inspectionList .checkActions {
+  display: flex;
+  margin-top: 12px;
+  justify-content: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 0;
+  border: 0;
+}
+@media (max-width: 560px) {
+  .checkItem {
+    grid-template-columns: minmax(0, 1fr) 36px;
+  }
+  .checkItem select {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .inspectionList {
+    padding: 10px;
+  }
+  .orderEdit .inspectionList .checkActions button {
+    flex: auto;
+  }
+}
