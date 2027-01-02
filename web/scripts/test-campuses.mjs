@@ -1,3 +1,4 @@
+import "fake-indexeddb/auto"
 import { strict as assert } from "node:assert"
 import { test } from "node:test"
 import { readFileSync, statSync } from "node:fs"
@@ -5,8 +6,15 @@ import { createCanvas, loadImage } from "@napi-rs/canvas"
 import * as T from "three"
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 import "./test-typescript.mjs"
+// Tests exercise export code, not a cross-tab session.
+globalThis.BroadcastChannel = undefined
+const { glbExport, plyExport, metadata } = await import("../src/exports.ts")
+const { ifc } = await import("../src/operations/ifc.ts")
+const { dxf, report } = await import("../src/operations/reports.ts")
+const { caption, stamp } = await import("../src/viewer/snapshot.ts")
+const { PLYLoader } = await import("three/addons/loaders/PLYLoader.js")
 const { examples } = await import("../src/samples.ts")
-const { campuses, campusFor } = await import("../src/campuses.ts")
+const { campuses, campusFor, campusNote } = await import("../src/campuses.ts")
 const { scan } = await import("../src/walk/scan.ts")
 const { guide } = await import("../src/walk/route.ts")
 const { visit, nearby } = await import("../src/walk/campus.ts")
@@ -49,6 +57,48 @@ for (const c of campuses) {
     }
     for (const name of ["cover.webp", "mini.webp", "plan.webp", "cloud.ply"])
       assert.ok(statSync(asset(name)).size > 1024)
+  })
+  test(c.name + " makes the estimated geometry and references explicit in exports", async () => {
+    const file = (name) => Uint8Array.from(readFileSync(asset(name))).buffer
+    const twinData = metadata(twin)
+    assert.equal(twinData.accuracy, campusNote)
+    assert.equal(twinData.publicReferences.length, c.references.length)
+    assert(dxf(twin).includes(campusNote))
+    const html = report(twin, {})
+    assert(html.includes(campusNote))
+    assert(!html.includes("Photographic geometry"))
+    const geometry = file("model.glb")
+    const bim = await (await ifc(twin, geometry)).text()
+    assert(bim.includes(campusNote))
+    assert(!bim.includes("Captured surface"))
+    const exportBytes = await glbExport(geometry, twin).arrayBuffer()
+    const document = await new GLTFLoader().parseAsync(exportBytes, "")
+    const node = document.parser.json.nodes[0]
+    assert.equal(node.extras.twinspace.accuracy, campusNote)
+    assert.deepEqual(node.extras.twinspace.publicReferences, twinData.publicReferences)
+    assert.deepEqual(node.scale, Array(3).fill(twin.studio.scale))
+    const box = new T.Box3().setFromObject(document.scene)
+    assert(Math.abs(box.max.x - twin.result.bounds[1][0] * twin.studio.scale) < 0.0001)
+    const ply = await plyExport(file("cloud.ply"), twin).arrayBuffer()
+    assert(new TextDecoder().decode(ply.slice(0, 512)).includes("comment " + campusNote))
+    const cloud = new PLYLoader().parse(ply)
+    assert.equal(cloud.getAttribute("position").count, twin.result.points)
+    cloud.computeBoundingBox()
+    assert(Math.abs(cloud.boundingBox.max.x - box.max.x) < 0.1)
+    cloud.dispose()
+    for (const room of [false, true]) {
+      const label = caption(twin, room)
+      assert(label.includes(c.name))
+      assert(label.includes(room ? "Estimated interior" : "Estimated layout"))
+      for (const w of [320, 1344]) {
+        const canvas = createCanvas(w, 720),
+          ctx = canvas.getContext("2d")
+        stamp(ctx, label)
+        assert(ctx.getImageData(0, 640, w, 80).data.some((v) => v > 0))
+        assert(!ctx.getImageData(0, 0, w, 640).data.some((v) => v > 0))
+      }
+    }
+    assert.equal(caption({ ...twin, sample: false }, false), null)
   })
   test(c.name + " routes to each landmark from every other landmark and enters every room", async () => {
     const bytes = readFileSync(asset("model.glb"))
