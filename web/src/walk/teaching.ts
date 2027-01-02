@@ -162,7 +162,7 @@ export function teachingWall(p: Parts, g: T.Group, w: number, title: string, sta
       c.fillStyle = "#f0c57b"
       c.fillRect(82, 131, 82, 8)
       c.font = "600 30px sans-serif"
-      c.fillText("TWINSPACE    /    CAMPUS", 82, 214)
+      c.fillText("TWINSPACE    /    TRAINING", 82, 214)
       c.font = "600 88px sans-serif"
       c.fillStyle = "#fcfbef"
       c.fillText(title, 76, 348, 1010)

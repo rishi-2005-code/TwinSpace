@@ -1,4 +1,3 @@
-import { campusFor, campusNote } from "../campuses"
 import { type Twin, type Sensors, type Vec, type Pin, saveFile, titleFile } from "../types"
 import { spreadsheetText } from "./csv"
 import { headings } from "./register"
@@ -217,7 +216,6 @@ function tableHTML(table: Table, omit: number[] = []) {
 }
 export function report(twin: Twin, sensors: Sensors, issued = new Date()) {
   const { assets, work, inspections, readings, measurements, notes, views } = tables(twin, sensors)
-  const campus = campusFor(twin)
   const { gap, notes: checks } = coverage(twin)
   const r = twin.result!
   const s = summary(twin, sensors)
@@ -225,9 +223,7 @@ export function report(twin: Twin, sensors: Sensors, issued = new Date()) {
     twin.studio.scale === null
       ? "Uncalibrated · relative units"
       : twin.sample
-        ? campus
-          ? "Estimated campus dimensions"
-          : "Example dimensions"
+        ? "Example dimensions"
         : twin.studio.scale.toPrecision(6) + " m per model unit"
   const stats = [
     [s.assets.length, "Registered assets"],
@@ -241,9 +237,7 @@ export function report(twin: Twin, sensors: Sensors, issued = new Date()) {
       r.mode === "multi"
         ? r.registered + " of " + twin.photos.length + " aligned"
         : twin.sample
-          ? campus
-            ? "Public campus references"
-            : "Designed example"
+          ? "Designed example"
           : "Single-photo estimate",
       "Source",
     ],
@@ -260,7 +254,7 @@ export function report(twin: Twin, sensors: Sensors, issued = new Date()) {
  <aside>${info.map(([value, label]) => "<span><small>" + label + "</small>" + html(value) + "</span>").join("")}</aside>
  <ul>${checks.map((t) => "<li>" + html(t) + "</li>").join("")}</ul>
  ${tableHTML(assets, [7])}${tableHTML(work, [9, 11, 12])}${tableHTML(inspections, [6, 7])}${tableHTML(readings)}${tableHTML(measurements)}${tableHTML(notes)}${tableHTML(views, [5, 6, 7, 8, 9, 10])}
- <footer>${campus ? "Independent campus illustration. No official verification is implied." : "Photographic geometry is an estimate. Check critical dimensions and equipment condition on site. Camera gaps describe viewpoints around the center. Sensor readings and work records cover this project only."} Revision ${html(twin.revision)}.</footer></body></html>`
+ <footer>Photographic geometry is an estimate. Check critical dimensions and equipment condition on site. Camera gaps describe viewpoints around the center. Sensor readings and work records cover this project only. Revision ${html(twin.revision)}.</footer></body></html>`
 }
 export function downloadReport(twin: Twin, sensors: Sensors) {
   saveFile(
@@ -292,7 +286,6 @@ export function dxf(twin: Twin) {
       .slice(0, 245)
   pair(0, "SECTION")
   pair(2, "HEADER")
-  if (campusFor(twin)) pair(999, campusNote)
   pair(9, "$ACADVER")
   pair(1, "AC1009")
   pair(9, "$INSUNITS")

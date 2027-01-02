@@ -1,12 +1,13 @@
-import { campusFor } from "../campuses"
 import type { Twin } from "../types"
 
 // Add context to exported studies without painting over the live viewport.
 // User scans keep their original canvas, including an unaltered photo texture.
 export function caption(twin: Twin, room: boolean) {
-  const campus = campusFor(twin)
-  if (campus) return campus.name + (room ? "  ·  Estimated interior" : "  ·  Estimated layout")
-  return room ? "TwinSpace  ·  Illustrative interior" : null
+  return room
+    ? "TwinSpace  ·  Illustrative interior"
+    : twin.sample
+      ? "TwinSpace  ·  Example model"
+      : null
 }
 
 export function stamp(ctx: CanvasRenderingContext2D, text: string) {

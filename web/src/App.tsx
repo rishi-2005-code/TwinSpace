@@ -33,7 +33,6 @@ import { api, ApiError } from "./api"
 import { isLate, ordersOf } from "./operations/records"
 import { destination } from "./viewer/links"
 import { Portfolio } from "./operations/Portfolio"
-import { campusFor } from "./campuses"
 import { examples } from "./samples"
 import { niceError, picture, working, type Twin, type Workspace, type Change } from "./types"
 import {
@@ -78,7 +77,6 @@ export default function App() {
   const [demos, setDemos] = useState(fresh)
   const [selected, setSelected] = useState(() => destination(location.hash).project)
   const [viewLink, setViewLink] = useState(() => destination(location.hash).view)
-  const [visit, setVisit] = useState(() => destination(location.hash).visit)
   const [failed, setFailed] = useState("")
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [backup, setBackup] = useState<File>()
@@ -104,18 +102,16 @@ export default function App() {
   const select = (p: Twin, target?: Target) => {
     pending.current = target ? { id: p.id, target } : null
     setViewLink("")
-    setVisit(undefined)
     setSelected(p.id)
     history.replaceState(null, "", "#" + p.id)
     setSidebar(false)
   }
   useEffect(() => {
     function follow() {
-      const { project, view, visit } = destination(location.hash)
+      const { project, view } = destination(location.hash)
       pending.current = null
       setSelected(project)
       setViewLink(view)
-      setVisit(visit)
     }
     window.addEventListener("hashchange", follow)
     return () => window.removeEventListener("hashchange", follow)
@@ -343,9 +339,7 @@ export default function App() {
           </button>
           <ChevronRight />
           <span className="headerProject">{active.name}</span>
-          {active.sample && (
-            <span className="sampleBadge">{campusFor(active) ? "Estimated" : "Sample"}</span>
-          )}
+          {active.sample && <span className="sampleBadge">Sample</span>}
         </nav>
         <div className="headerActions">
           <button
@@ -444,9 +438,7 @@ export default function App() {
         <button className="mobileProject mobileOnly" onClick={() => setSidebar(true)}>
           <Box />
           <b>{active.name}</b>
-          {active.sample && (
-            <span className="sampleBadge">{campusFor(active) ? "Estimated" : "Sample"}</span>
-          )}
+          {active.sample && <span className="sampleBadge">Sample</span>}
           <ChevronDown />
         </button>
         {failed ? (
@@ -467,11 +459,6 @@ export default function App() {
               key={active.id}
               twin={active}
               linkedView={active.id === selected ? viewLink : ""}
-              visit={active.id === selected && active.sample ? visit : undefined}
-              finishVisit={() => {
-                setVisit(undefined)
-                history.replaceState(null, "", "#" + active.id)
-              }}
               ref={(handle) => {
                 viewer.current = handle
                 if (handle && pending.current?.id === active.id) {
@@ -557,8 +544,6 @@ export default function App() {
           reload={async () => {
             await reload()
             setSelected("")
-            setViewLink("")
-            setVisit(undefined)
             history.replaceState(null, "", location.pathname)
             if (resumeUpload) {
               setResumeUpload(false)
@@ -631,17 +616,9 @@ function ProjectList({
     [],
   )
   useDismiss(menuEl, !!menu, () => setMenu(null))
-  const filtered = twins.filter((t) => {
-    const campus = campusFor(t)
-    const search = [t.name, t.category, campus?.aliases, campus?.location, campus ? "campus RGIPT" : ""]
-      .join(" ")
-      .toLowerCase()
-    return query
-      .trim()
-      .toLowerCase()
-      .split(/\s+/)
-      .every((word) => search.includes(word))
-  })
+  const filtered = twins.filter((t) =>
+    (t.name + " " + t.category).toLowerCase().includes(query.trim().toLowerCase()),
+  )
   const action = (fn: () => void) => {
     setMenu(null)
     fn()
@@ -690,83 +667,69 @@ function ProjectList({
         )}
       </div>
       <div className="projectList" onScroll={() => setMenu(null)}>
-        {filtered.map((p, i) => {
-          const campus = campusFor(p)
-          const first = campus && (!i || !campusFor(filtered[i - 1]))
-          return (
-            <div key={p.id}>
-              {first && <h3 className="campusLabel">RGIPT campuses</h3>}
-              <div className={"projectRow" + (active.id === p.id ? " current" : "")}>
-                <button
-                  className={"project" + (campus ? " campusProject" : "")}
-                  title={campus ? p.name + " · " + campus.location + " · Estimated layout" : p.name}
-                  onClick={() => {
-                    select(p)
-                    setQuery("")
-                    setSearch(false)
-                  }}
-                  aria-current={active.id === p.id ? "true" : undefined}
-                >
-                  <img src={picture(p)} alt="" />
-                  <span>
-                    <b>{p.name}</b>
-                    <small>
-                      {campus ? (
+        {filtered.map((p) => (
+          <div className={"projectRow" + (active.id === p.id ? " current" : "")} key={p.id}>
+            <button
+              className="project"
+              onClick={() => {
+                select(p)
+                setQuery("")
+                setSearch(false)
+              }}
+              aria-current={active.id === p.id ? "true" : undefined}
+            >
+              <img src={picture(p)} alt="" />
+              <span>
+                <b>{p.name}</b>
+                <small>
+                  {working(p) ? (
+                    <>
+                      <Spin />
+                      {p.progress}% · Building
+                    </>
+                  ) : p.status === "failed" ? (
+                    "Build failed"
+                  ) : p.status === "cancelled" ? (
+                    "Cancelled"
+                  ) : (
+                    <>
+                      {p.category}
+                      {p.role && p.role !== "owner"
+                        ? " · " + (p.role === "editor" ? "Editor" : "Viewer")
+                        : ""}
+                      {p.sample && (
                         <>
-                          {campus.id === "rgipt-jais" ? "Uttar Pradesh" : "Karnataka"}
                           <i />
-                          Estimated
-                        </>
-                      ) : working(p) ? (
-                        <>
-                          <Spin />
-                          {p.progress}% · Building
-                        </>
-                      ) : p.status === "failed" ? (
-                        "Build failed"
-                      ) : p.status === "cancelled" ? (
-                        "Cancelled"
-                      ) : (
-                        <>
-                          {p.category}
-                          {p.role && p.role !== "owner"
-                            ? " · " + (p.role === "editor" ? "Editor" : "Viewer")
-                            : ""}
-                          {p.sample && (
-                            <>
-                              <i />
-                              Sample
-                            </>
-                          )}
+                          Sample
                         </>
                       )}
-                    </small>
-                  </span>
-                </button>
-                {p.role !== "viewer" && (
-                  <Icon
-                    label={"Options for " + p.name}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      if (menu?.p.id === p.id) {
-                        setMenu(null)
-                        return
-                      }
-                      const r = e.currentTarget.getBoundingClientRect()
-                      setMenu({
-                        p,
-                        top: Math.min(window.innerHeight - 153, r.bottom + 3),
-                        left: Math.min(window.innerWidth - 236, r.left - 147),
-                      })
-                    }}
-                  >
-                    <Ellipsis />
-                  </Icon>
-                )}
-              </div>
-            </div>
-          )
-        })}
+                    </>
+                  )}
+                </small>
+              </span>
+            </button>
+            {p.role !== "viewer" && (
+              <Icon
+                label={"Options for " + p.name}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  if (menu?.p.id === p.id) {
+                    setMenu(null)
+                    return
+                  }
+                  const r = e.currentTarget.getBoundingClientRect()
+                  setMenu({
+                    p,
+                    top: Math.min(window.innerHeight - 153, r.bottom + 3),
+                    left: Math.min(window.innerWidth - 236, r.left - 147),
+                  })
+                }}
+              >
+                <Ellipsis />
+              </Icon>
+            )}
+          </div>
+        ))}
         {!filtered.length && <p className="noTwins">No matching twins</p>}
       </div>
       {menu && (

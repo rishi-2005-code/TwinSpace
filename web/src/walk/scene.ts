@@ -1,7 +1,5 @@
 import * as T from "three"
 import type { Pose, Twin } from "../types"
-import type { Stop } from "../campuses"
-import { visit } from "./campus"
 import { Parts } from "./pieces"
 import { cameraRig } from "./camera"
 import { character, type Uniform } from "./character"
@@ -32,8 +30,7 @@ export type Navigation = {
   blocked: boolean
   eye: boolean
 }
-export type Location =
-  { room: string | null } | { pose: Pose } | { outside: true } | { stop: Stop; approach?: boolean }
+export type Location = { room: string | null } | { pose: Pose } | { outside: true }
 
 type Actor = ReturnType<typeof character>
 type Rooms = ReturnType<typeof interiors>
@@ -127,22 +124,10 @@ export class WalkScene {
       this.enter("scan")
       const m = this.survey!.measure
       this.positions.scan =
-        "stop" in target
-          ? visit(this.twin, target.stop, target.approach)
-          : "pose" in target
-            ? m.location(target.pose)
-            : { ...m.outside, vx: 0, vz: 0, pace: 0 }
+        "pose" in target ? m.location(target.pose) : { ...m.outside, vx: 0, vz: 0, pace: 0 }
     }
     this.snap = true
     this.dirty()
-  }
-  walkCampus(stop: Stop) {
-    this.enter("scan")
-    const { path, destination } = this.survey!.route(this.body, stop)
-    if (!path.length) return false
-    this.journey = guide(path, destination.yaw, destination.pitch)
-    this.dirty()
-    return true
   }
   route(id: string | null) {
     this.enter("rooms")

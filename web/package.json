@@ -11,7 +11,7 @@
     "e2e": "playwright test",
     "format:check": "prettier --check src tests scripts/*.mjs *.ts *.json index.html --ignore-path .prettierignore",
     "build:browser": "tsc --noEmit && vite build --mode browser --outDir site-dist && node scripts/engine-assets.mjs",
-    "test": "node scripts/test-operations.mjs && node scripts/test-walk.mjs && node scripts/test-campuses.mjs",
+    "test": "node scripts/test-operations.mjs && node scripts/test-walk.mjs",
     "test:browser": "node scripts/test-engine.mjs"
   },
   "dependencies": {

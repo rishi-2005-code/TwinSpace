@@ -5,13 +5,11 @@ from pathlib import Path
 
 import trimesh
 
-from .catalog import SCENES
-
 
 def main():
     root = Path("web/public/samples")
     index = {}
-    for name in SCENES:
+    for name in ("foundry", "villa", "atrium"):
         folder = root / name
         stats = json.loads((folder / "geometry.json").read_text())
         path = folder / "model.glb"

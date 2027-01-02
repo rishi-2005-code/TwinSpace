@@ -1,4 +1,3 @@
-import { campusFor, campusNote } from "../campuses"
 import type { Twin } from "../types"
 
 // Camera positions around the bounding-box center, independent of model scale.
@@ -20,8 +19,7 @@ export function coverage(twin: Twin) {
   const missing =
     r.mode === "multi" ? twin.photos.filter((p) => !ids.has(p.id)).map((p) => p.id + 1) : []
   const notes: string[] = []
-  if (campusFor(twin)) notes.push(campusNote)
-  else if (twin.sample)
+  if (twin.sample)
     notes.push("This is a designed sample. Build the practice photos to inspect real camera alignment.")
   else if (r.mode === "depth")
     notes.push(

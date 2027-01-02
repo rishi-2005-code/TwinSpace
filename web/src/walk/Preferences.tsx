@@ -78,7 +78,7 @@ export function Preferences({ current, patch }: Props) {
   )
 }
 
-export function ControlsGuide({ software, campus }: { software: boolean; campus: boolean }) {
+export function ControlsGuide({ software }: { software: boolean }) {
   return (
     <>
       <div className="tourHow">
@@ -96,7 +96,6 @@ export function ControlsGuide({ software, campus }: { software: boolean; campus:
           ["Jog", "Shift"],
           ["Switch camera", "C"],
           ["Map or viewpoints", "M"],
-          ...(campus ? [["Enter room or go outside", "F"]] : []),
           ["Room photo", "P"],
           ["Reset position", "R"],
           ["Free move down / up", "Q E"],
@@ -122,11 +121,8 @@ export function ControlsGuide({ software, campus }: { software: boolean; campus:
         spot where it was captured.
       </p>
       <p className="tourNote">
-        {campus
-          ? "Use the campus map to walk to a landmark, jump to a viewpoint or enter a room. Use F near a door to enter or return outside."
-          : "Walk scan shows the loaded model."}{" "}
-        Rooms uses an editable illustration. Its furnishings and instrument displays are examples. Use
-        verified drawings for site or safety decisions.
+        Walk scan shows the loaded model. Rooms uses an editable illustration. Its furnishings and
+        instrument displays are examples. Use verified drawings for site or safety decisions.
       </p>
       {software && (
         <p className="tourNote">

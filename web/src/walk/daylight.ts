@@ -74,39 +74,9 @@ export function skyline(p: Parts) {
   })
 }
 
-export function glazing(
-  p: Parts,
-  g: T.Group,
-  w: number,
-  h: number,
-  outlook?: { url: string; redraw: () => void; signal: AbortSignal },
-) {
+export function glazing(p: Parts, g: T.Group, w: number, h: number) {
   p.box(g, 0, 0, 0, w + 0.17, h + 0.15, 0.1, "#4a5051")
-  const glass = panel(p, g, 0, 0, 0.054, w, h, skyline(p))
-  // An estimated outward view rendered from the campus mesh. Swap only
-  // after decode, so offline or slow connections retain the generic view.
-  if (outlook && typeof Image !== "undefined") {
-    const image = new Image()
-    image.decoding = "async"
-    image.src = outlook.url
-    const cancel = () => image.removeAttribute("src")
-    outlook.signal.addEventListener("abort", cancel, { once: true })
-    void image
-      .decode()
-      .then(() => {
-        if (outlook.signal.aborted) return
-        glass.material = p.ink("outlook:" + outlook.url, () => {
-          const map = new T.Texture(image)
-          map.colorSpace = T.SRGBColorSpace
-          map.needsUpdate = true
-          p.textures.add(map)
-          return new T.MeshBasicMaterial({ map })
-        })
-        outlook.redraw()
-      })
-      .catch(() => {})
-      .finally(() => outlook.signal.removeEventListener("abort", cancel))
-  }
+  panel(p, g, 0, 0, 0.054, w, h, skyline(p))
   p.box(g, 0, -h / 2 - 0.06, 0.05, w + 0.34, 0.09, 0.32, "#dbc9a9", 0.01)
   const n = Math.ceil(w / 1.23)
   for (let i = 0; i <= n; i++) {

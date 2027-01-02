@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import type { CampusVisit } from "../viewer/links"
 import type { Group } from "three"
 import {
   ArrowDown,
@@ -30,9 +29,6 @@ import { roomPhoto } from "./images"
 import { suggestedRooms, type Room } from "./rooms"
 import { session, type Session } from "./session"
 import type { Navigation, Settings, Realm, Location } from "./scene"
-import { campusFor, type Stop } from "../campuses"
-import { nearby } from "./campus"
-import { CampusMap, CampusDirectory } from "./CampusMap"
 import { FloorMap } from "./FloorMap"
 import { Destinations, Viewpoints } from "./Destinations"
 import { ControlsGuide, Preferences } from "./Preferences"
@@ -41,7 +37,6 @@ import { RoomEditor } from "./RoomEditor"
 import "./walk.css"
 
 type Props = {
-  visit?: CampusVisit
   twin: Twin
   save: (s: Studio) => Promise<void>
   close: () => void
@@ -56,16 +51,14 @@ const panels = {
 type Drawer = keyof typeof panels
 const origin: Navigation = { ...start, y: 0, id: null, eye: false, guided: false, blocked: false }
 
-export default function Walk({ visit, twin, save, close, source }: Props) {
-  const campus = campusFor(twin)
+export default function Walk({ twin, save, close, source }: Props) {
   const [rooms, setRooms] = useState(() =>
     twin.studio.rooms?.length ? twin.studio.rooms : suggestedRooms(twin),
   )
   const plan = useMemo(() => floorPlan(rooms), [rooms])
-  const startInside = !!visit?.inside && rooms.some((r) => r.id === visit.stop.key)
   const [here, setHere] = useState(origin)
   const [settings, setSettings] = useState<Settings>(() => ({
-    realm: campus && !startInside ? "scan" : "rooms",
+    realm: "rooms",
     uniform: twin.category === "Industrial" ? "field" : "studio",
     camera: "third",
     free: false,
@@ -91,11 +84,6 @@ export default function Walk({ visit, twin, save, close, source }: Props) {
     first = settings.camera === "first",
     writable = twin.role !== "viewer"
   const room = indoor ? rooms.find((r) => r.id === here.id) : undefined
-  const portal =
-    campus && !indoor && !settings.free && !here.guided && !loading ? nearby(twin, here) : null
-  const entrance = portal ? rooms.find((r) => r.id === portal.key) : null
-  const destinations = indoor ? "Floor plan" : campus ? "Campus map" : "Viewpoints"
-  const panelTitle = drawer === "views" && campus ? "Campus map" : drawer ? panels[drawer] : ""
   const loc = indoor ? (room?.name ?? (here.z >= 0 ? "Entrance lobby" : "Main corridor")) : twin.name
   const paused = !!(drawer || photo || editing)
   function tip(s: string) {
@@ -133,20 +121,6 @@ export default function Walk({ visit, twin, save, close, source }: Props) {
     if (!active.current?.world.route(id)) tip("No clear route from here. Try jumping to the room.")
     setWelcome(false)
   }
-  function walkSite(stop: Stop) {
-    setDrawer(null)
-    patch({ free: false, realm: "scan" })
-    if (!active.current?.world.walkCampus(stop))
-      tip("No clear route here. Choose Jump on the campus map.")
-  }
-  function enterSite(stop: Stop) {
-    if (!rooms.some((r) => r.id === stop.key)) return
-    // Preserve the current exterior position at the door. A map shortcut
-    // starts there too, so the next exit returns to the correct building.
-    if (portal?.key !== stop.key) active.current?.world.jump({ stop, approach: true })
-    patch({ free: false })
-    jump({ room: stop.key })
-  }
   function openPhoto(r: Room) {
     if (!roomPhoto(twin, r)) return
     showPhoto(r)
@@ -158,12 +132,7 @@ export default function Walk({ visit, twin, save, close, source }: Props) {
     if (!active.current) return
     try {
       const blob = await active.current.capture()
-      saveFile(
-        blob,
-        titleFile(twin) +
-          (indoor ? "-illustrative-room" : campus ? "-estimated-campus" : "-scan-walk") +
-          ".png",
-      )
+      saveFile(blob, titleFile(twin) + (indoor ? "-illustrative-room" : "-scan-walk") + ".png")
       tip("Saved the current view")
     } catch (e) {
       tip(niceError(e))
@@ -216,10 +185,6 @@ export default function Walk({ visit, twin, save, close, source }: Props) {
       if (pending.current) {
         runtime.world.jump(pending.current)
         pending.current = null
-      } else if (visit && campus) {
-        runtime.world.jump({ stop: visit.stop, approach: visit.inside })
-        if (startInside) runtime.world.jump({ room: visit.stop.key })
-        else if (visit.inside) tip("This sample room was removed on this device. Showing its entrance.")
       }
       return () => {
         runtime.dispose()
@@ -244,8 +209,6 @@ export default function Walk({ visit, twin, save, close, source }: Props) {
       const code = e.key.toLowerCase()
       if (code === "m") setDrawer(drawer ? null : indoor ? "plan" : "views")
       else if (drawer) return
-      else if (code === "f" && entrance && portal) enterSite(portal)
-      else if (code === "f" && indoor && campus) realm("scan")
       else if (code === "p" && room) openPhoto(room)
       else if (code === "r") reset()
       else if (code === "?") setDrawer("help")
@@ -295,15 +258,11 @@ export default function Walk({ visit, twin, save, close, source }: Props) {
             <div>
               <strong aria-live="polite">{loc}</strong>
               <small>
-                {campus
-                  ? indoor
-                    ? "Estimated interior"
-                    : "Estimated campus"
-                  : indoor
-                    ? "Illustrative layout"
-                    : twin.studio.scale === null
-                      ? "Estimated scale"
-                      : "Project scale"}
+                {indoor
+                  ? "Illustrative layout"
+                  : twin.studio.scale === null
+                    ? "Estimated scale"
+                    : "Project scale"}
               </small>
             </div>
           </div>
@@ -314,7 +273,7 @@ export default function Walk({ visit, twin, save, close, source }: Props) {
             </button>
             <button aria-pressed={!indoor} onClick={() => realm("scan")}>
               <Box />
-              {campus ? "Campus" : "Walk scan"}
+              Walk scan
             </button>
           </div>
           <button className="tourExit tourBar" onClick={close} aria-label="Exit walk">
@@ -357,21 +316,7 @@ export default function Walk({ visit, twin, save, close, source }: Props) {
             </button>
           </div>
         )}
-        {!indoor && campus && (
-          <button
-            className="tourMini tourBar"
-            onClick={() => setDrawer("views")}
-            title="Campus map (M)"
-            aria-label="Expand campus map"
-          >
-            <CampusMap campus={campus} twin={twin} here={here} />
-            <span>
-              <MapIcon />
-              Campus map<kbd>M</kbd>
-            </span>
-          </button>
-        )}
-        {!indoor && !campus && (
+        {!indoor && (
           <div className="tourScanCard tourBar">
             <strong>
               {twin.sample
@@ -425,32 +370,8 @@ export default function Walk({ visit, twin, save, close, source }: Props) {
           </div>
         )}
         <div className="tourDock">
-          {campus && !indoor && !here.guided && !loading && (
-            <div className="tourRoomActions tourBar campusQuick">
-              {portal && entrance ? (
-                <button className="sitePortal" onClick={() => enterSite(portal)} aria-keyshortcuts="F">
-                  <DoorOpen />
-                  Enter {entrance.name}
-                  <kbd>F</kbd>
-                </button>
-              ) : settings.free ? (
-                <button onClick={() => jump({ outside: true })}>Return to ground</button>
-              ) : (
-                <button onClick={() => setDrawer("views")}>
-                  <MapPinned />
-                  Explore {campus.stops.length} stops<kbd>M</kbd>
-                </button>
-              )}
-            </div>
-          )}
           {room && !here.guided && (
             <div className="tourRoomActions tourBar">
-              {campus && (
-                <button onClick={() => realm("scan")} title="Return to campus (F)" aria-keyshortcuts="F">
-                  <LogOut />
-                  Outside
-                </button>
-              )}
               {roomPhoto(twin, room) && (
                 <button onClick={() => openPhoto(room)}>
                   {room.panorama ? <Scan /> : <Photo />}
@@ -469,10 +390,10 @@ export default function Walk({ visit, twin, save, close, source }: Props) {
             <button
               onClick={() => setDrawer(indoor ? "plan" : "views")}
               title="Destinations (M)"
-              aria-label={destinations}
+              aria-label={indoor ? "Floor plan" : "Viewpoints"}
             >
               {indoor ? <MapIcon /> : <MapPinned />}
-              <span>{destinations}</span>
+              <span>{indoor ? "Floor plan" : "Viewpoints"}</span>
             </button>
             <button
               onClick={flipCamera}
@@ -540,10 +461,10 @@ export default function Walk({ visit, twin, save, close, source }: Props) {
             if (e.target === e.currentTarget) setDrawer(null)
           }}
         >
-          <aside className="tourPanel" aria-label={panelTitle}>
+          <aside className="tourPanel" aria-label={panels[drawer]}>
             <header>
               <Footprints />
-              <h2>{panelTitle}</h2>
+              <h2>{panels[drawer]}</h2>
               <button
                 className="iconButton"
                 ref={closer}
@@ -565,20 +486,7 @@ export default function Walk({ visit, twin, save, close, source }: Props) {
                   photo={openPhoto}
                 />
               )}
-              {drawer === "views" && campus && (
-                <CampusDirectory
-                  twin={twin}
-                  campus={campus}
-                  here={here}
-                  rooms={rooms}
-                  free={settings.free}
-                  toggle={() => patch({ free: !settings.free })}
-                  walk={walkSite}
-                  enter={enterSite}
-                  visit={(stop) => jump({ stop })}
-                />
-              )}
-              {drawer === "views" && !campus && (
+              {drawer === "views" && (
                 <Viewpoints
                   twin={twin}
                   free={settings.free}
@@ -589,7 +497,7 @@ export default function Walk({ visit, twin, save, close, source }: Props) {
                 />
               )}
               {drawer === "character" && <Preferences current={settings} patch={patch} />}
-              {drawer === "help" && <ControlsGuide software={software} campus={!!campus} />}
+              {drawer === "help" && <ControlsGuide software={software} />}
             </div>
           </aside>
         </div>

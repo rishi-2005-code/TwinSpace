@@ -1,4 +1,3 @@
-import { campusFor, campusNote } from "../campuses"
 import type { Mark, Twin, Vec } from "../types"
 import { distance } from "../types"
 import { corners, polygon } from "./geometry"
@@ -81,12 +80,9 @@ type Props = Record<
   string | number | null | undefined | { type: "IFCLENGTHMEASURE" | "IFCAREAMEASURE"; value: number }
 >
 export async function ifc(twin: Twin, bytes: ArrayBuffer, issued = new Date()) {
-  const campus = campusFor(twin)
-  const description = campus
-    ? "TwinSpace illustrative campus study"
-    : twin.sample
-      ? "TwinSpace designed example"
-      : "TwinSpace photographic reference geometry"
+  const description = twin.sample
+    ? "TwinSpace designed example"
+    : "TwinSpace photographic reference geometry"
   const scale = twin.studio.scale
   if (!scale || !twin.result)
     throw new Error("Calibrate this twin with a known length before exporting IFC.")
@@ -230,9 +226,9 @@ export async function ifc(twin: Twin, bytes: ArrayBuffer, issued = new Date()) {
     "IFCBUILDINGELEMENTPROXY(" +
       (await id("surface")) +
       ",$," +
-      stepText(campus ? "Illustrative campus" : twin.sample ? "Example surface" : "Captured surface") +
+      stepText(twin.sample ? "Example surface" : "Captured surface") +
       "," +
-      stepText(campus ? campusNote : "Estimated geometry. Confirm dimensions on site.") +
+      stepText("Estimated geometry. Confirm dimensions on site.") +
       "," +
       stepText(twin.sample ? "Illustration" : "Photographic reference") +
       "," +
@@ -244,13 +240,11 @@ export async function ifc(twin: Twin, bytes: ArrayBuffer, issued = new Date()) {
   const contents = [mesh],
     tasks: string[] = []
   await properties(mesh, "surface", {
-    Source: campus
-      ? "Public campus references"
-      : twin.sample
-        ? "Designed sample"
-        : twin.result.mode === "depth"
-          ? "Single-view depth estimate"
-          : "Multi-view reconstruction",
+    Source: twin.sample
+      ? "Designed sample"
+      : twin.result.mode === "depth"
+        ? "Single-view depth estimate"
+        : "Multi-view reconstruction",
     Category: twin.category,
     Photos: twin.photos.length,
     Aligned: twin.result.registered,

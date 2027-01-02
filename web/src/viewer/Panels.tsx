@@ -31,8 +31,6 @@ import {
   type Twin,
   type Vec,
 } from "../types"
-import { campusFor } from "../campuses"
-import { CampusSources } from "../CampusSources"
 import { Icon, Modal } from "../ui"
 import { measureText } from "../operations/geometry"
 import { readingAlarm } from "./Marks"
@@ -59,7 +57,6 @@ interface Props {
 
 export function PanelContent(props: Props) {
   const { panel, setPanel, twin: p, layers, setLayers, section, setSection } = props
-  const campus = campusFor(p)
   const { result: r, studio } = p
   const [photo, setPhoto] = useState<number | null>(null)
   const labels = {
@@ -188,13 +185,7 @@ export function PanelContent(props: Props) {
             <div>
               <dt>Source</dt>
               <dd>
-                {campus
-                  ? "Campus study"
-                  : p.sample
-                    ? "Designed example"
-                    : r.mode === "multi"
-                      ? "Multi-view"
-                      : "Depth estimate"}
+                {p.sample ? "Designed example" : r.mode === "multi" ? "Multi-view" : "Depth estimate"}
               </dd>
             </div>
             {!p.sample && (
@@ -225,15 +216,7 @@ export function PanelContent(props: Props) {
             </div>
             <div>
               <dt>Scale</dt>
-              <dd>
-                {campus
-                  ? "Estimated"
-                  : studio.scale === null
-                    ? "Relative"
-                    : p.sample
-                      ? "Example scale"
-                      : "Calibrated"}
-              </dd>
+              <dd>{studio.scale === null ? "Relative" : p.sample ? "Example scale" : "Calibrated"}</dd>
             </div>
           </dl>
           {r.note && (
@@ -242,8 +225,7 @@ export function PanelContent(props: Props) {
               {r.note}
             </p>
           )}
-          {campus && <CampusSources campus={campus} />}
-          {p.sample && !campus && (
+          {p.sample && (
             <p className="helper">
               An authored model for exploring the studio tools. Try a build with the factory’s rendered
               practice photos.

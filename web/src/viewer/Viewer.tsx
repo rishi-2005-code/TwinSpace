@@ -37,8 +37,6 @@ import {
   TriangleRight,
   X,
 } from "lucide-react"
-import type { CampusVisit } from "./links"
-import { campusFor } from "../campuses"
 import { exampleSensors } from "../samples"
 import { api } from "../api"
 import {
@@ -78,8 +76,6 @@ export interface ViewerHandle {
 }
 interface Props {
   linkedView: string
-  visit?: CampusVisit
-  finishVisit: () => void
   twin: Twin
   onSave: (s: Studio) => Promise<void>
   rebuild: () => void
@@ -188,18 +184,7 @@ function projectOverlay(el: HTMLDivElement, w: World, marks: Mark[], start: Vec 
   }
 }
 
-export default function Viewer({
-  linkedView,
-  visit,
-  finishVisit,
-  twin,
-  onSave,
-  rebuild,
-  rename,
-  notify,
-  help,
-  ref,
-}: Props) {
+export default function Viewer({ linkedView, twin, onSave, rebuild, rename, notify, help, ref }: Props) {
   const [mode, setMode] = useState<Mode>("model")
   const [tool, setTool] = useState<Tool>("orbit")
   const [layers, setLayers] = useState<LayerState>({
@@ -210,7 +195,6 @@ export default function Viewer({
   })
   const [section, setSection] = useState<Section | null>(null)
   const [panel, setPanel] = useState<Panel | "views" | null>(null)
-  const campus = campusFor(twin)
   const [walking, setWalking] = useState(false)
   const [ready, setReady] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -720,13 +704,13 @@ export default function Viewer({
             className="walkEntry"
             onClick={() => setWalking(true)}
             disabled={!ready || !!placing}
-            title={campus ? "Walk campus (W)" : "Walk inside (W)"}
-            aria-label={campus ? "Walk campus" : "Walk inside"}
+            title="Walk inside (W)"
+            aria-label="Walk inside"
             aria-keyshortcuts="W"
           >
             <Footprints />
             <span>
-              Walk<span>{campus ? " campus" : " inside"}</span>
+              Walk<span> inside</span>
             </span>
           </button>
           <button
@@ -992,19 +976,13 @@ export default function Viewer({
         </button>
       )}
       {r.note && ready && !panel && !activeTool && !stop && (
-        <button
-          className={"coverage" + (campus ? " campusCoverage" : "")}
-          onClick={() => setPanel("details")}
-          title={r.note}
-        >
+        <button className="coverage" onClick={() => setPanel("details")} title={r.note}>
           <CircleHelp />
-          {campus
-            ? "Estimated campus · Sources"
-            : r.mode === "depth"
-              ? twin.photos.length > 1
-                ? "Photos didn’t align · Using photo 1"
-                : "Estimated visible surface"
-              : "Partial coverage"}
+          {r.mode === "depth"
+            ? twin.photos.length > 1
+              ? "Photos didn’t align · Using photo 1"
+              : "Estimated visible surface"
+            : "Partial coverage"}
           <Info />
         </button>
       )}
@@ -1079,7 +1057,7 @@ export default function Viewer({
           }}
         />
       )}
-      {(walking || (visit && ready && campus)) && (
+      {walking && (
         <Suspense
           fallback={
             <div role="status" className="walkStarting">
@@ -1089,14 +1067,9 @@ export default function Viewer({
           }
         >
           <Walk
-            key={visit ? (visit.inside ? "room-" : "walk-") + visit.stop.key : "manual"}
-            visit={visit}
             twin={twin}
             source={() => world.current?.walkSource() ?? null}
-            close={() => {
-              setWalking(false)
-              if (visit) finishVisit()
-            }}
+            close={() => setWalking(false)}
             save={onSave}
           />
         </Suspense>
