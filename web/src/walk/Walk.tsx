@@ -22,6 +22,12 @@ import {
   Square,
   X,
 } from "lucide-react"
+import { Modal } from "../ui"
+import { Inspection } from "./Inspection"
+import { itinerary, siteStations, type Round } from "../operations/site"
+import { OrderEditor, type WorkDraft } from "../operations/OrderEditor"
+import { assetsOf } from "../operations/records"
+import type { Sensors } from "../types"
 import { Icon, Spin } from "../ui"
 import { niceError, saveFile, titleFile, type Studio, type Twin } from "../types"
 import { start, floorPlan } from "./plan"
@@ -39,7 +45,10 @@ import "./walk.css"
 type Props = {
   twin: Twin
   save: (s: Studio) => Promise<void>
-  close: () => void
+  close: (selected?: string) => void
+  sensors: Sensors
+  sensorIssue: boolean
+  round: Round | null
   source: () => Group | null
 }
 const panels = {
@@ -51,17 +60,45 @@ const panels = {
 type Drawer = keyof typeof panels
 const origin: Navigation = { ...start, y: 0, id: null, eye: false, guided: false, blocked: false }
 
-export default function Walk({ twin, save, close, source }: Props) {
+export default function Walk({
+  twin,
+  save,
+  close: exit,
+  source,
+  sensors,
+  sensorIssue,
+  round: initialRound,
+}: Props) {
+  const [round, setRound] = useState(initialRound)
+  const [current, setCurrent] = useState(initialRound?.first)
+  const [draft, setDraft] = useState<WorkDraft | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [time, setTime] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setTime(Date.now()), 30000)
+    return () => clearInterval(id)
+  }, [])
+  const all = useMemo(
+    () => siteStations(twin, sensors, sensorIssue, Math.max(time, Date.now())),
+    [time, twin, sensors, sensorIssue],
+  )
+  const stops = useMemo(() => (round ? itinerary(all, round) : []), [all, round])
+  const index = Math.max(
+    0,
+    stops.findIndex((s) => s.pin.id === current),
+  )
+  const stop = stops[index]
+  const close = () => exit(current)
   const [rooms, setRooms] = useState(() =>
     twin.studio.rooms?.length ? twin.studio.rooms : suggestedRooms(twin),
   )
   const plan = useMemo(() => floorPlan(rooms), [rooms])
   const [here, setHere] = useState(origin)
   const [settings, setSettings] = useState<Settings>(() => ({
-    realm: "rooms",
+    realm: initialRound ? "scan" : "rooms",
     uniform: twin.category === "Industrial" ? "field" : "studio",
-    camera: "third",
-    free: false,
+    camera: initialRound ? "first" : "third",
+    free: !!initialRound,
     jog: false,
     steady: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   }))
@@ -79,13 +116,13 @@ export default function Walk({ twin, save, close, source }: Props) {
   const closer = useRef<HTMLButtonElement>(null)
   const active = useRef<Session | null>(null),
     timer = useRef(0)
-  const pending = useRef<Location | null>(null)
+  const pending = useRef<Location | null>(stop ? { pin: stop.pin.a } : null)
   const indoor = settings.realm === "rooms",
     first = settings.camera === "first",
     writable = twin.role !== "viewer"
   const room = indoor ? rooms.find((r) => r.id === here.id) : undefined
   const loc = indoor ? (room?.name ?? (here.z >= 0 ? "Entrance lobby" : "Main corridor")) : twin.name
-  const paused = !!(drawer || photo || editing)
+  const paused = !!(drawer || photo || editing || draft)
   function tip(s: string) {
     window.clearTimeout(timer.current)
     setHint(s)
@@ -103,9 +140,10 @@ export default function Walk({ twin, save, close, source }: Props) {
   }
   function jump(where: Location) {
     const inPlan = "room" in where,
-      pose = "pose" in where
+      pose = "pose" in where || "pin" in where
     try {
       active.current?.world.jump(where)
+      if (!inPlan && !("pin" in where)) setRound(null)
       patch({
         realm: inPlan ? "rooms" : "scan",
         ...(pose ? { camera: "first", free: true } : inPlan ? {} : { free: false }),
@@ -115,6 +153,13 @@ export default function Walk({ twin, save, close, source }: Props) {
     } catch (e) {
       tip(niceError(e))
     }
+  }
+  function visit(id: string, start = false) {
+    const target = all.find((s) => s.pin.id === id)
+    if (!target) return
+    if (start || !round) setRound({ ids: all.map((s) => s.pin.id), first: id })
+    setCurrent(id)
+    jump({ pin: target.pin.a })
   }
   function walk(id: string | null) {
     realm("rooms")
@@ -126,7 +171,7 @@ export default function Walk({ twin, save, close, source }: Props) {
     showPhoto(r)
   }
   function reset() {
-    jump(indoor ? { room: null } : { outside: true })
+    jump(indoor ? { room: null } : stop ? { pin: stop.pin.a } : { outside: true })
   }
   async function capture() {
     if (!active.current) return
@@ -199,13 +244,24 @@ export default function Walk({ twin, save, close, source }: Props) {
     active.current?.set(settings, paused)
   }, [settings, paused])
   useEffect(() => {
-    if (photo || editing) return
+    if (photo || editing || draft) return
     if (drawer) closer.current?.focus({ preventScroll: true })
     else canvas.current?.focus({ preventScroll: true })
-  }, [drawer, photo, editing, loading])
+  }, [drawer, photo, editing, loading, draft])
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (editing || photo || failed || loading || e.altKey || e.metaKey || e.ctrlKey || e.repeat) return
+      if (
+        draft ||
+        editing ||
+        photo ||
+        failed ||
+        loading ||
+        e.altKey ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.repeat
+      )
+        return
       const code = e.key.toLowerCase()
       if (code === "m") setDrawer(drawer ? null : indoor ? "plan" : "views")
       else if (drawer) return
@@ -219,7 +275,7 @@ export default function Walk({ twin, save, close, source }: Props) {
     return () => window.removeEventListener("keydown", key)
   })
   function escape() {
-    if (editing) return
+    if (editing || draft) return
     if (photo) showPhoto(null)
     else if (drawer) setDrawer(null)
     else close()
@@ -316,7 +372,18 @@ export default function Walk({ twin, save, close, source }: Props) {
             </button>
           </div>
         )}
-        {!indoor && (
+        {!indoor && stop && (
+          <Inspection
+            stations={stops}
+            index={index}
+            sample={!!twin.sample}
+            editable={writable}
+            go={(i) => visit(stops[i].pin.id)}
+            manage={setDraft}
+            end={() => (initialRound ? close() : setRound(null))}
+          />
+        )}
+        {!indoor && !stop && (
           <div className="tourScanCard tourBar">
             <strong>
               {twin.sample
@@ -487,14 +554,39 @@ export default function Walk({ twin, save, close, source }: Props) {
                 />
               )}
               {drawer === "views" && (
-                <Viewpoints
-                  twin={twin}
-                  free={settings.free}
-                  toggle={() => patch({ free: !settings.free })}
-                  outside={() => jump({ outside: true })}
-                  camera={(pose) => jump({ pose })}
-                  inside={() => jump({ room: null })}
-                />
+                <>
+                  {all.length > 0 && (
+                    <>
+                      <h3>Equipment inspection</h3>
+                      <p className="tourNote">
+                        Jump to a virtual viewpoint. Free movement is enabled. Only saved work orders
+                        update maintenance records.
+                      </p>
+                      <div className="tourRows">
+                        {all.map((s, i) => (
+                          <button
+                            className="tourRow tourDestination"
+                            key={s.pin.id}
+                            onClick={() => visit(s.pin.id, true)}
+                          >
+                            <b>{i + 1}</b>
+                            {s.pin.asset ? s.tag + " · " : ""}
+                            {s.pin.label}
+                            <MapPinned />
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                  <Viewpoints
+                    twin={twin}
+                    free={settings.free}
+                    toggle={() => patch({ free: !settings.free })}
+                    outside={() => jump({ outside: true })}
+                    camera={(pose) => jump({ pose })}
+                    inside={() => jump({ room: null })}
+                  />
+                </>
               )}
               {drawer === "character" && <Preferences current={settings} patch={patch} />}
               {drawer === "help" && <ControlsGuide software={software} />}
@@ -509,6 +601,35 @@ export default function Walk({ twin, save, close, source }: Props) {
           panorama={photo.panorama}
           back={() => showPhoto(null)}
         />
+      )}
+      {draft && (
+        <Modal
+          className="opsModal"
+          title="Equipment inspection"
+          description={
+            draft.pin.asset.tag + " · " + draft.pin.label + (twin.sample ? " · Sample records" : "")
+          }
+          close={() => setDraft(null)}
+          locked={busy}
+        >
+          <OrderEditor
+            key={draft.order?.id ?? draft.parent?.id + "-new"}
+            returnLabel="Return to inspection"
+            open={setDraft}
+            initial={draft}
+            assets={assetsOf(twin.studio)}
+            studio={twin.studio}
+            save={save}
+            readOnly={!writable}
+            busy={busy}
+            lock={setBusy}
+            back={() => setDraft(null)}
+            done={(message) => {
+              setDraft(null)
+              tip(message)
+            }}
+          />
+        </Modal>
       )}
       {editing && writable && (
         <RoomEditor
