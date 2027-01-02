@@ -37,6 +37,7 @@ import {
   TriangleRight,
   X,
 } from "lucide-react"
+import { campusFor } from "../campuses"
 import { exampleSensors } from "../samples"
 import { api } from "../api"
 import {
@@ -195,6 +196,7 @@ export default function Viewer({ linkedView, twin, onSave, rebuild, rename, noti
   })
   const [section, setSection] = useState<Section | null>(null)
   const [panel, setPanel] = useState<Panel | "views" | null>(null)
+  const campus = campusFor(twin)
   const [walking, setWalking] = useState(false)
   const [ready, setReady] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -704,13 +706,13 @@ export default function Viewer({ linkedView, twin, onSave, rebuild, rename, noti
             className="walkEntry"
             onClick={() => setWalking(true)}
             disabled={!ready || !!placing}
-            title="Walk inside (W)"
-            aria-label="Walk inside"
+            title={campus ? "Walk campus (W)" : "Walk inside (W)"}
+            aria-label={campus ? "Walk campus" : "Walk inside"}
             aria-keyshortcuts="W"
           >
             <Footprints />
             <span>
-              Walk<span> inside</span>
+              Walk<span>{campus ? " campus" : " inside"}</span>
             </span>
           </button>
           <button
@@ -976,13 +978,19 @@ export default function Viewer({ linkedView, twin, onSave, rebuild, rename, noti
         </button>
       )}
       {r.note && ready && !panel && !activeTool && !stop && (
-        <button className="coverage" onClick={() => setPanel("details")} title={r.note}>
+        <button
+          className={"coverage" + (campus ? " campusCoverage" : "")}
+          onClick={() => setPanel("details")}
+          title={r.note}
+        >
           <CircleHelp />
-          {r.mode === "depth"
-            ? twin.photos.length > 1
-              ? "Photos didn’t align · Using photo 1"
-              : "Estimated visible surface"
-            : "Partial coverage"}
+          {campus
+            ? "Estimated campus · Sources"
+            : r.mode === "depth"
+              ? twin.photos.length > 1
+                ? "Photos didn’t align · Using photo 1"
+                : "Estimated visible surface"
+              : "Partial coverage"}
           <Info />
         </button>
       )}
