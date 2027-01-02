@@ -1,0 +1,299 @@
+.opsModal .opsTabs {
+  gap: 16px;
+}
+.plantOverview {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 14px;
+  align-items: stretch;
+  margin-bottom: 14px;
+}
+.plantPlan,
+.plantDetail,
+.plantQueue {
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  min-width: 0;
+  overflow: hidden;
+}
+.plantPlan {
+  position: relative;
+  aspect-ratio: 1.5;
+  align-self: center;
+  background: #f0f1f6;
+}
+.plantPlan canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.plantPlanTitle,
+.plantPlan > strong {
+  background: #fffffff5;
+  color: #3d4155;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  font-size: 12px;
+  font-weight: 550;
+  border-radius: 7px;
+  padding: 5px 9px;
+  box-shadow: 0 2px 8px #1f1d3b16;
+  pointer-events: none;
+}
+.plantPlan > strong {
+  top: auto;
+  bottom: 9px;
+}
+.plantPlanTitle svg {
+  width: 14px;
+  height: 14px;
+}
+.flag-attention {
+  --flag: #bc411d;
+  --flagbg: #fff0e9;
+}
+.flag-review {
+  --flag: #895700;
+  --flagbg: #fff4d3;
+}
+.flag-planned {
+  --flag: #365bb1;
+  --flagbg: #eaf2ff;
+}
+.flag-clear {
+  --flag: #14735b;
+  --flagbg: #e4f6f2;
+}
+.plantPoint,
+.plantNumber {
+  width: 26px;
+  height: 26px;
+  background: var(--flag);
+  color: white;
+  font-size: 12px;
+  font-weight: 650;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.plantPoint {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border: 2px solid white;
+  box-shadow: 0 1px 5px #09072880;
+}
+.plantPoint:is(:focus-visible, :hover, [aria-pressed="true"]) {
+  box-shadow:
+    0 0 0 3px var(--violet),
+    0 0 0 5px #fff9;
+  z-index: 2;
+}
+.plantStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--flag);
+  background: var(--flagbg);
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  justify-self: start;
+}
+.plantStatus:before {
+  content: "";
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.plantDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 16px 18px;
+  overflow-wrap: anywhere;
+  color: #65687c;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.plantDetail header,
+.plantDetail footer,
+.plantWork,
+.plantReading {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.plantDetail header {
+  justify-content: space-between;
+  font-weight: 600;
+}
+.opsModal .plantDetail h3 {
+  font-size: 20px;
+  letter-spacing: -0.5px;
+  color: var(--ink);
+  margin: 1px 0 -5px;
+}
+.plantDetail p {
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+}
+.plantFlags {
+  color: var(--flag);
+  font-weight: 520;
+}
+.plantWork,
+.plantReading {
+  border-top: 1px solid var(--border);
+  padding: 8px 0 2px;
+  justify-content: space-between;
+  color: #626578;
+  text-align: left;
+  font-size: 13px;
+}
+.plantWork b,
+.plantReading b {
+  display: block;
+  font-weight: 600;
+  color: var(--ink);
+}
+.plantDetail small {
+  display: block;
+  font-size: 12px;
+  margin-top: 2px;
+}
+.plantWork span {
+  flex: 1;
+}
+.plantReading b {
+  font-size: 18px;
+}
+.plantReading .signal {
+  margin-left: auto;
+}
+.plantDetail .signal svg {
+  max-width: 100px;
+  height: 24px;
+}
+.plantReading > svg,
+.plantWork > svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  color: var(--violet);
+}
+.plantDetail button:hover b {
+  color: var(--violet);
+}
+.plantDetail footer {
+  margin-top: auto;
+  padding-top: 5px;
+}
+.plantDetail .secondary {
+  min-height: 34px;
+  height: auto;
+  padding: 8px 10px;
+  font-size: 13px;
+  gap: 6px;
+}
+.plantDetail .secondary svg {
+  width: 15px;
+  height: 15px;
+}
+.plantQueue {
+  overflow-y: auto;
+  max-height: 295px;
+  scrollbar-width: thin;
+}
+.plantQueue button {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 0.67fr) minmax(0, 1fr) minmax(0, 1.15fr) 115px;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  padding: 8px 14px;
+  gap: 12px;
+  text-align: left;
+  color: #5e6173;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.plantQueue strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.plantQueue button + button {
+  border-top: 1px solid var(--border);
+}
+.plantQueue button:hover {
+  background: #fafafc;
+}
+.plantQueue button[aria-pressed="true"] {
+  background: #f7f5ff;
+  box-shadow: inset 3px 0 0 var(--violet);
+}
+.plantQueue button:focus-visible {
+  outline-offset: -3px;
+}
+@media (max-width: 765px) {
+  .plantOverview {
+    grid-template-columns: 1fr;
+  }
+  .plantPlan {
+    width: 100%;
+    max-width: 500px;
+    justify-self: center;
+  }
+  .plantQueue button {
+    grid-template-columns: 26px minmax(0, 1fr) 112px;
+    gap: 5px 10px;
+  }
+  .plantQueue button span:nth-child(3) {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .plantQueue button span:nth-child(4) {
+    display: none;
+  }
+  .plantQueue .plantStatus {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .opsBar.plantFilters .opsSearch {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .opsBar.plantFilters select {
+    max-width: calc(50% - 4px);
+    flex: 1 0 40%;
+  }
+  .opsBar.plantFilters button.primary {
+    flex: 1 0 56%;
+  }
+}
+@media (max-width: 430px) {
+  .plantDetail {
+    padding: 13px;
+  }
+  .plantPoint {
+    width: 22px;
+    height: 22px;
+    font-size: 11px;
+  }
+  .plantDetail .signal svg {
+    max-width: 72px;
+  }
+  .plantDetail footer {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+}
