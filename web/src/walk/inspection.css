@@ -1,0 +1,163 @@
+.inspectionCard {
+  position: absolute;
+  left: var(--pad);
+  top: calc(var(--top) + 72px);
+  align-items: stretch;
+  flex-direction: column;
+  gap: 8px;
+  width: min(307px, calc(100vw - 2 * var(--pad)));
+  padding: 12px 15px;
+  max-height: calc(100dvh - 310px);
+  overflow: auto;
+  background: rgba(21, 24, 35, 0.9);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+.inspectionCard header,
+.inspectionCard footer,
+.inspectionCard button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.inspectionCard header {
+  justify-content: space-between;
+  font-size: 12px;
+  color: #e0e0f2;
+  font-weight: 550;
+}
+.inspectionCard header span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.inspectionCard header span:before {
+  content: "";
+  display: block;
+  background: var(--flag);
+  box-shadow: 0 0 0 2px var(--flagbg);
+  border-radius: 50%;
+  height: 7px;
+  width: 7px;
+  margin-left: 2px;
+}
+.inspectionCard strong {
+  display: block;
+  font-size: 16px;
+  letter-spacing: -0.25px;
+}
+.inspectionCard small {
+  display: block;
+  font-size: 12px;
+  color: #f0eefc;
+  line-height: 1.45;
+  margin-top: 4px;
+}
+.inspectionCard p {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: white;
+  margin-top: 5px;
+}
+.inspectionCard button {
+  justify-content: center;
+  border-radius: 8px;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  padding: 7px 9px;
+  min-height: 34px;
+}
+.inspectionCard button svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.inspectionCard header button {
+  margin: -5px -5px -5px 0;
+  min-height: 27px;
+  padding: 5px;
+}
+.inspectionCard button:hover:not(:disabled) {
+  background-color: #ffffff28;
+  color: white;
+}
+.inspectionCard footer button {
+  flex: 1;
+  background: #ffffff14;
+}
+.inspectionCard footer button:first-child {
+  flex: none;
+}
+.inspectionCard footer button:last-child {
+  background: #6e51ee;
+  color: white;
+}
+.inspectionCard footer button:last-child:hover {
+  background: #7d65ee;
+}
+.inspectionCard .inspectionWork {
+  white-space: normal;
+  gap: 8px;
+  justify-content: space-between;
+  text-align: left;
+  background: #ffffff16;
+  min-height: fit-content;
+}
+.inspectionCard .inspectionWork span {
+  flex: 1;
+}
+.inspectionCard em {
+  display: block;
+  margin-top: 3px;
+  font-style: normal;
+  color: #d1d4e3;
+  font-size: 11px;
+}
+@media (max-width: 780px), (max-height: 650px) {
+  .inspectionCard {
+    padding: 10px 12px;
+    gap: 6px;
+    max-height: calc(100dvh - 256px);
+  }
+  .inspectionCard strong {
+    font-size: 14px;
+  }
+  .inspectionCard small {
+    margin-top: 3px;
+  }
+  .inspectionCard em {
+    display: none;
+  }
+  .inspectionCard .inspectionWork {
+    min-height: 32px;
+  }
+}
+@media (max-width: 555px) {
+  .inspectionCard {
+    width: min(350px, calc(100vw - 2 * var(--pad)));
+    top: calc(var(--top) + 116px);
+    left: 50%;
+    transform: translateX(-50%);
+    max-height: calc(100dvh - 354px);
+  }
+}
+@media (max-height: 510px) {
+  .inspectionCard {
+    top: calc(var(--top) + 55px);
+    width: min(290px, 47vw);
+    max-height: calc(100dvh - 208px);
+  }
+  .inspectionCard p,
+  .inspectionCard small {
+    display: none;
+  }
+}
+@media (max-height: 510px) and (max-width: 555px) {
+  .inspectionCard {
+    top: calc(var(--top) + 106px);
+    max-height: calc(100dvh - 252px);
+    width: min(310px, calc(100vw - 2 * var(--pad)));
+  }
+}

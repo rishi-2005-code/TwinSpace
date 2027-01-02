@@ -16,6 +16,7 @@ import { ErrorLine, Spin } from "../ui"
 
 export type WorkDraft = { pin: AssetPin; order?: Order; title?: string; parent?: Order }
 type Props = {
+  returnLabel?: string
   open: (draft: WorkDraft) => void
   assets: AssetPin[]
   studio: Studio
@@ -28,6 +29,7 @@ type Props = {
   busy: boolean
 }
 export function OrderEditor({
+  returnLabel = "Work orders",
   open,
   assets,
   studio,
@@ -94,7 +96,7 @@ export function OrderEditor({
     <div className="orderEdit">
       <button type="button" className="textButton subtle" onClick={back} disabled={busy}>
         <ArrowLeft />
-        Work orders
+        {returnLabel}
       </button>
       <h3>
         {closed
