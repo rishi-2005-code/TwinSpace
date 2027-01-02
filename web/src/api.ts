@@ -1,3 +1,4 @@
+import type { Shift, ShiftInput, ShiftPage } from "./operations/shifts"
 import type { ReadingBatch, ImportResult } from "./operations/telemetry"
 import type { Change, Sensors, Twin, Workspace, Member, Team, ActivityEntry } from "./types"
 
@@ -87,6 +88,20 @@ export const api = {
   revoke: (id: string, username: string) =>
     request<void>("/projects/" + id + "/team/" + encodeURIComponent(username), "DELETE"),
   activity: (id: string) => request<ActivityEntry[]>("/projects/" + id + "/activity"),
+  shifts: (pid: string, before = 0) =>
+    browser
+      ? browser.then((b) => b.shifts(pid, before))
+      : request<ShiftPage>("/projects/" + pid + "/shifts?before=" + before),
+  handover: (pid: string, entry: ShiftInput) =>
+    browser
+      ? browser.then((b) => b.handover(pid, entry))
+      : request<Shift>("/projects/" + pid + "/shifts", "POST", entry),
+  receiveShift: (pid: string, sid: string, name: string) =>
+    browser
+      ? browser.then((b) => b.receiveShift(pid, sid, name))
+      : request<Shift>("/projects/" + pid + "/shifts/" + encodeURIComponent(sid) + "/receive", "POST", {
+          name,
+        }),
   sensors: (pid: string, full = false) =>
     browser
       ? browser.then((b) => b.sensors(pid))

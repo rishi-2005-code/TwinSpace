@@ -1,3 +1,12 @@
+import {
+  type Shift,
+  type ShiftInput,
+  type ShiftPage,
+  lineKey,
+  overlaps,
+  seal,
+  acknowledge,
+} from "../operations/shifts"
 import { applyReadings, type ReadingBatch } from "../operations/telemetry"
 import { openDB, type DBSchema } from "idb"
 import { ApiError } from "../api"
@@ -17,20 +26,50 @@ import type { Build, Message } from "./common"
 type PhotoData = { full: Blob; thumb: Blob; hash: string; width: number; height: number }
 type Files = { images: PhotoData[]; glb?: Blob; ply?: Blob }
 type Project = Twin & { attempt: string }
+type LedgerRow = { pid: string; line: string; value: Shift; received?: string }
+const ledgerRow = (pid: string, value: Shift): LedgerRow => ({
+  pid,
+  line: lineKey(value.input.line),
+  value,
+  ...(value.receipt ? { received: pid } : {}),
+})
+const range = (pid: string) => IDBKeyRange.bound([pid, 1], [pid, Number.MAX_SAFE_INTEGER])
 interface Database extends DBSchema {
+  shifts: {
+    key: [string, number]
+    value: LedgerRow
+    indexes: { "by-id": [string, string]; "by-line": [string, string, number]; received: string }
+  }
   projects: { key: string; value: Project }
   files: { key: string; value: Files }
   readings: { key: string; value: Sensors }
 }
 
-const db = openDB<Database>("twinspace-studio", 1, {
-  upgrade(database) {
-    database.createObjectStore("projects", { keyPath: "id" })
-    database.createObjectStore("files")
-    database.createObjectStore("readings")
-  },
-}).catch(() => {
-  throw new Error("Enable site storage in your browser to create and reopen twins.")
+const db = new Promise<import("idb").IDBPDatabase<Database>>((resolve, reject) => {
+  const connection = openDB<Database>("twinspace-studio", 2, {
+    upgrade(database, oldVersion) {
+      if (oldVersion < 1) {
+        database.createObjectStore("projects", { keyPath: "id" })
+        database.createObjectStore("files")
+        database.createObjectStore("readings")
+      }
+      if (oldVersion < 2) {
+        const ledger = database.createObjectStore("shifts", { keyPath: ["pid", "value.sequence"] })
+        ledger.createIndex("by-id", ["pid", "value.input.id"], { unique: true })
+        ledger.createIndex("by-line", ["pid", "line", "value.input.end"])
+        ledger.createIndex("received", "received")
+      }
+    },
+    blocked() {
+      reject(new Error("Close older TwinSpace tabs and refresh to upgrade your local workspace."))
+    },
+    blocking() {
+      void connection.then((db) => db.close())
+    },
+  })
+  connection.then(resolve, () =>
+    reject(new Error("Enable site storage in your browser to create and reopen twins.")),
+  )
 })
 const missing = () => new ApiError(404, "This project is no longer on this device.")
 const quota = (error: unknown) => error instanceof DOMException && error.name === "QuotaExceededError"
@@ -173,12 +212,13 @@ export async function job(id: string, action: "retry" | "cancel"): Promise<Twin>
 }
 
 export async function remove(id: string) {
-  const tx = (await db).transaction(["projects", "files", "readings"], "readwrite")
+  const tx = (await db).transaction(["projects", "files", "readings", "shifts"], "readwrite")
   const project = await tx.objectStore("projects").get(id)
   await Promise.all([
     tx.objectStore("projects").delete(id),
     tx.objectStore("files").delete(id),
     tx.objectStore("readings").delete(id),
+    tx.objectStore("shifts").delete(range(id)),
     tx.done,
   ])
   if (project) stop(project.attempt)
@@ -408,4 +448,62 @@ export async function restore(file: File): Promise<Twin> {
   }
   attach(twin.id, files)
   return twin
+}
+
+// A separate store keeps long histories out of the project and the model save path.
+export async function shifts(pid: string, before = 0): Promise<ShiftPage> {
+  const tx = (await db).transaction(["projects", "shifts"])
+  if (!(await tx.objectStore("projects").getKey(pid))) throw missing()
+  const store = tx.objectStore("shifts")
+  const total = await store.count(range(pid))
+  const version = total + (await store.index("received").count(pid))
+  const ceiling = Math.min(before || total + 1, total + 1)
+  const items: Shift[] = []
+  if (ceiling > 1) {
+    let cursor = await store.openCursor(IDBKeyRange.bound([pid, 1], [pid, ceiling], false, true), "prev")
+    while (cursor && items.length < 50) {
+      items.push(cursor.value.value)
+      cursor = await cursor.continue()
+    }
+  }
+  const oldest = items.at(-1)?.sequence ?? 0
+  return { total, version, items, before: oldest > 1 ? oldest : null }
+}
+export async function handover(pid: string, input: ShiftInput): Promise<Shift> {
+  const tx = (await db).transaction(["projects", "readings", "shifts"], "readwrite")
+  const project = await tx.objectStore("projects").get(pid)
+  if (!project) throw missing()
+  const store = tx.objectStore("shifts")
+  const existing = await store.index("by-id").get([pid, input.id])
+  if (existing) {
+    if (JSON.stringify(input) === JSON.stringify(existing.value.input)) return existing.value
+    throw new Error("This shift ID was already used. Refresh the shift log.")
+  }
+  const entry = seal(
+    project,
+    (await tx.objectStore("readings").get(pid)) ?? {},
+    input,
+    1 + (await store.count(range(pid))),
+  )
+  const key = [pid, lineKey(input.line)]
+  let cursor = await store
+    .index("by-line")
+    .openCursor(IDBKeyRange.bound([...key, input.start], [...key, input.end + 86400000], true))
+  while (cursor) {
+    if (overlaps(cursor.value.value.input, input))
+      throw new Error("Another shift overlaps this time on the same line.")
+    cursor = await cursor.continue()
+  }
+  await store.add(ledgerRow(pid, entry))
+  await tx.done
+  return entry
+}
+export async function receiveShift(pid: string, sid: string, name: string): Promise<Shift> {
+  const tx = (await db).transaction("shifts", "readwrite")
+  const row = await tx.store.index("by-id").get([pid, sid])
+  if (!row) throw new Error("Handover not found. Refresh the log.")
+  const entry = acknowledge(row.value, name)
+  await tx.store.put(ledgerRow(pid, entry))
+  await tx.done
+  return entry
 }
