@@ -247,10 +247,12 @@ export function MarkDialog({ mark, twin, sensors, save, close, calibrate, refres
   const [connected, setConnected] = useState(false)
   const measurement = item.kind === "distance"
   const previousSensor = original?.kind === "pin" && original.state === "sensor"
+  const unitLocked = !!(
+    previousSensor &&
+    (sensors[mark.id]?.history.length || sensors[mark.id]?.connected)
+  )
   const ownerDelete =
-    twin.role === "editor" &&
-    original?.kind === "pin" &&
-    (!!original.asset?.orders.length || (previousSensor && sensors[original.id]?.connected))
+    twin.role === "editor" && original?.kind === "pin" && (!!original.asset?.orders.length || unitLocked)
   async function persist(remove = false) {
     if (readOnly) return
     setBusy(true)
@@ -326,7 +328,7 @@ export function MarkDialog({ mark, twin, sensors, save, close, calibrate, refres
             />
           </label>
           {item.kind === "pin" ? (
-            <PinFields pin={item} sample={!!twin.sample} update={setItem} />
+            <PinFields unitLocked={unitLocked} pin={item} sample={!!twin.sample} update={setItem} />
           ) : (
             <DistanceFields
               mark={item}
@@ -418,7 +420,17 @@ export function MarkDialog({ mark, twin, sensors, save, close, calibrate, refres
   )
 }
 
-function PinFields({ pin, sample, update }: { pin: Pin; sample: boolean; update: (p: Pin) => void }) {
+function PinFields({
+  pin,
+  sample,
+  update,
+  unitLocked,
+}: {
+  pin: Pin
+  unitLocked: boolean
+  sample: boolean
+  update: (p: Pin) => void
+}) {
   const sensor = pin.state === "sensor"
   return (
     <>
@@ -441,9 +453,11 @@ function PinFields({ pin, sample, update }: { pin: Pin; sample: boolean; update:
             <input
               maxLength={16}
               placeholder="e.g. °C"
+              readOnly={unitLocked}
               value={pin.unit}
               onChange={(e) => update({ ...pin, unit: e.target.value })}
             />
+            {unitLocked && <small className="helper">Use a new sensor for a different unit.</small>}
           </label>
         )}
       </div>

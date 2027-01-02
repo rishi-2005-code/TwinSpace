@@ -161,3 +161,20 @@ def test_bulk_retention_is_explicit_and_preserves_last_1000(client, feed):
     assert client.post(source, json=batch(more, retire=20)).status_code == 201
     history = client.get(uri + "/sensors?full=true").json()["pump"]["history"]
     assert [p["time"] for p in history] == list(range(1020, 2020))
+
+
+def test_sensor_units_cannot_relabel_records_or_a_paired_device(client, feed):
+    uri, _, _, _ = feed
+    project = client.get(uri).json()
+    studio = project["studio"]
+    pump, pipe = studio["marks"]
+    assert client.post(uri + "/sensors/import", json=batch(series("pipe"))).status_code == 201
+    for item in [pump, pipe]:
+        item["unit"] = "bar"
+        response = client.patch(uri, json={"revision": 1, "studio": studio})
+        assert response.status_code == 409
+        item["unit"] = "kPa"
+    assert client.delete(uri + "/sensors/pump/key").status_code == 204
+    pump["unit"] = "bar"
+    assert client.patch(uri, json={"revision": 1, "studio": studio}).is_success
+    assert len(client.get(uri + "/sensors").json()["pipe"]["history"]) == 1

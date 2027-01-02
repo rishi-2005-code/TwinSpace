@@ -196,6 +196,12 @@ export async function edit(project: Twin, change: Change): Promise<Twin> {
     const readings = tx.objectStore("readings")
     const history = await readings.get(p.id)
     if (history) {
+      for (const pin of change.studio.marks) {
+        if (pin.kind !== "pin" || pin.state !== "sensor" || !history[pin.id]?.history.length) continue
+        const before = p.studio.marks.find((m) => m.id === pin.id)
+        if (before?.kind === "pin" && pin.unit !== before.unit)
+          throw new ApiError(409, "This sensor already has readings. Use a new sensor for another unit.")
+      }
       const active = new Set(
         change.studio.marks.filter((m) => m.kind === "pin" && m.state === "sensor").map((m) => m.id),
       )

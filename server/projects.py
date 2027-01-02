@@ -170,16 +170,36 @@ def change_project(pid: str, change: Change, owner: str = Depends(user)):
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
             protect_records(row, change.studio)
-            keep = {m.id for m in change.studio.marks if m.kind == "pin" and m.state == "sensor"}
-            old = {m["id"] for m in json.loads(studio)["marks"] if m.get("state") == "sensor"}
-            for pin in old - keep:
-                if (
-                    row["role"] != "owner"
-                    and db.execute(
+            keep = {
+                m.id: m.unit for m in change.studio.marks if m.kind == "pin" and m.state == "sensor"
+            }
+            old = {
+                m["id"]: m.get("unit", "")
+                for m in json.loads(studio)["marks"]
+                if m.get("state") == "sensor"
+            }
+            for pin, unit in old.items():
+                if keep.get(pin) == unit:
+                    continue
+                recorded = (
+                    db.execute(
+                        "SELECT 1 FROM readings WHERE project=? AND pin=? LIMIT 1", (pid, pin)
+                    ).fetchone()
+                    or db.execute(
                         "SELECT 1 FROM ingests WHERE project=? AND pin=?", (pid, pin)
                     ).fetchone()
-                ):
-                    raise HTTPException(403, "Only the owner can remove a connected sensor.")
+                )
+                if pin in keep:
+                    if recorded:
+                        raise HTTPException(
+                            409,
+                            "This sensor has readings or a write key. Use a new sensor for another unit.",
+                        )
+                    continue
+                if row["role"] != "owner" and recorded:
+                    raise HTTPException(
+                        403, "Only the owner can remove a connected sensor or its readings."
+                    )
                 db.execute("DELETE FROM readings WHERE project=? AND pin=?", (pid, pin))
                 db.execute("DELETE FROM ingests WHERE project=? AND pin=?", (pid, pin))
             studio = change.studio.model_dump_json()

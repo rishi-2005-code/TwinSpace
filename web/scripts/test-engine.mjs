@@ -207,6 +207,10 @@ test("a guest can build, reopen, calibrate, record a reading, export, rebuild an
   await assert.rejects(api.importReadings(edited.id, plan.batch), /New readings/)
   await assert.rejects(api.importReadings(edited.id, { ...plan.batch, revision: 0 }), /changed/)
   assert.equal((await api.sensors(edited.id)).pump.history[0].source, "import")
+  await assert.rejects(
+    api.edit(edited, { studio: { ...edited.studio, marks: [{ ...pin, unit: "°F" }] } }),
+    /new sensor/,
+  )
   await api.record(twin.id, pin.id, 17)
   assert.equal((await api.sensors(twin.id)).pump.history.at(-1).value, 17)
   assert.equal((await api.workspace()).projects[0].name, edited.name)
