@@ -15,15 +15,36 @@ globalThis.BroadcastChannel = class extends NativeChannel {
     this.unref()
   }
 }
+// Start from a populated version-1 workspace. The ledger upgrade must leave every
+// project and its existing files and readings in place.
+const { openDB } = await import("idb")
+const old = await openDB("twinspace-studio", 1, {
+  upgrade(db) {
+    db.createObjectStore("projects", { keyPath: "id" })
+    db.createObjectStore("files")
+    db.createObjectStore("readings")
+  },
+})
+await old.add("projects", { id: "legacy", name: "Existing works", status: "cancelled" })
+await old.add("files", { images: [] }, "legacy")
+await old.add("readings", { old: { connected: false, history: [{ time: 1, value: 3 }] } }, "legacy")
+old.close()
 const { api, upload } = await import("../src/api.ts")
 const { asset, picture } = await import("../src/types.ts")
 const { glbExport, plyExport } = await import("../src/exports.ts")
 
 const { createArchive, readArchive } = await import("../src/backup/format.ts")
 const { verifyGLB } = await import("../src/backup/geometry.ts")
+test("a version-1 workspace retains projects and readings when the shift store is introduced", async () => {
+  assert.equal((await api.get("legacy")).name, "Existing works")
+  assert.equal((await api.sensors("legacy")).old.history[0].value, 3)
+  assert.deepEqual((await api.shifts("legacy")).items, [])
+  await api.remove("legacy")
+})
 async function roundTrip(original) {
   const sensors = await api.sensors(original.id)
-  const archive = await createArchive(original, sensors)
+  const ledger = await api.shifts(original.id)
+  const archive = await createArchive(original, sensors, ledger.items)
   const backup = new File([archive], "backup.twinspace")
   const copy = await api.restore(backup)
   assert.notEqual(copy.id, original.id)
@@ -34,6 +55,7 @@ async function roundTrip(original) {
   assert.deepEqual(copy.result, original.result)
   assert.deepEqual(copy.photos, original.photos)
   assert.deepEqual(await api.sensors(copy.id), sensors)
+  assert.deepEqual(await api.shifts(copy.id), ledger)
   const bytes = async (url) => Buffer.from(await (await fetch(url)).arrayBuffer())
   for (const name of ["model.glb", "cloud.ply"]) {
     const data = await bytes(asset(copy, name))
@@ -213,6 +235,29 @@ test("a guest can build, reopen, calibrate, record a reading, export, rebuild an
   )
   await api.record(twin.id, pin.id, 17)
   assert.equal((await api.sensors(twin.id)).pump.history.at(-1).value, 17)
+  const end = Date.now() - 300000
+  const input = {
+    id: "shift1",
+    revision: edited.revision,
+    line: "Bay 1",
+    fromTeam: "Night",
+    toTeam: "Day",
+    notes: "Review HVAC",
+    start: end - 28800000,
+    end,
+    utcOffset: 330,
+    production: null,
+  }
+  const pair = await Promise.all([api.handover(twin.id, input), api.handover(twin.id, input)])
+  assert.deepEqual(pair[0], pair[1])
+  assert.equal(pair[0].snapshot.stations, 1)
+  await assert.rejects(api.handover(twin.id, { ...input, id: "same", line: "  bAy   1" }), /overlap/)
+  await assert.rejects(api.handover(twin.id, { ...input, id: "old", revision: 0 }), /changed/)
+  const received = await api.receiveShift(twin.id, input.id, "Day lead")
+  assert.equal(received.receipt.name, "Day lead")
+  await assert.rejects(api.receiveShift(twin.id, input.id, "Another"), /already/)
+  assert.deepEqual(await api.shifts(twin.id), { before: null, items: [received], total: 1, version: 2 })
+
   assert.equal((await api.workspace()).projects[0].name, edited.name)
   await inspect(edited)
   await roundTrip(edited)
@@ -225,6 +270,7 @@ test("a guest can build, reopen, calibrate, record a reading, export, rebuild an
   assert.equal((await api.job(copy.id, "retry")).status, "queued")
   await api.remove(copy.id)
   await api.remove(twin.id)
+  await assert.rejects(api.shifts(twin.id), /no longer/)
   await assert.rejects(api.get(twin.id), (e) => e.status === 404)
   assert.equal((await api.workspace()).projects.length, 0)
 })
