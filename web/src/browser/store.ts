@@ -1,3 +1,4 @@
+import { applyReadings, type ReadingBatch } from "../operations/telemetry"
 import { openDB, type DBSchema } from "idb"
 import { ApiError } from "../api"
 import {
@@ -211,6 +212,18 @@ export async function edit(project: Twin, change: Change): Promise<Twin> {
 export async function sensors(id: string): Promise<Sensors> {
   return (await (await db).get("readings", id)) ?? {}
 }
+export async function importReadings(pid: string, batch: ReadingBatch) {
+  const tx = (await db).transaction(["projects", "readings"], "readwrite")
+  const p = await tx.objectStore("projects").get(pid)
+  if (!p) throw missing()
+  const store = tx.objectStore("readings")
+  const existing = (await store.get(pid)) ?? {}
+  const { next, result } = applyReadings(p, existing, batch)
+  await store.put(next, pid)
+  await tx.done
+  return result
+}
+
 export async function record(pid: string, id: string, value: number) {
   if (!Number.isFinite(value) || Math.abs(value) > 1e12)
     throw new Error("Use a reading between −10¹² and 10¹².")
@@ -221,7 +234,10 @@ export async function record(pid: string, id: string, value: number) {
   const store = tx.objectStore("readings")
   const all = (await store.get(pid)) ?? {}
   const readings = all[id]?.history ?? []
-  readings.push({ value, time: Date.now(), source: "manual" })
+  const time = Date.now()
+  if ((readings.at(-1)?.time ?? 0) >= time)
+    throw new Error("A newer reading exists. Check the clock before retrying.")
+  readings.push({ value, time, source: "manual" })
   all[id] = { connected: false, history: readings.slice(-1000) }
   await store.put(all, pid)
   await tx.done

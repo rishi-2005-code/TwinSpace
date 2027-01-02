@@ -1,3 +1,4 @@
+import type { ReadingBatch, ImportResult } from "./operations/telemetry"
 import type { Change, Sensors, Twin, Workspace, Member, Team, ActivityEntry } from "./types"
 
 import { onDevice } from "./browser/urls"
@@ -100,6 +101,10 @@ export const api = {
   },
   key: (pid: string, id: string, method = "POST") =>
     request<{ token: string }>("/projects/" + pid + "/sensors/" + id + "/key", method),
+  importReadings: (pid: string, batch: ReadingBatch) =>
+    browser
+      ? browser.then((b) => b.importReadings(pid, batch))
+      : request<ImportResult>("/projects/" + pid + "/sensors/import", "POST", batch),
   record: (pid: string, id: string, value: number) =>
     browser
       ? browser.then((b) => b.record(pid, id, value))

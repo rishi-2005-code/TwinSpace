@@ -196,8 +196,19 @@ test("a guest can build, reopen, calibrate, record a reading, export, rebuild an
     },
   })
   await assert.rejects(api.edit(twin, { name: "Outdated" }), (e) => e.status === 409)
+  const { reviewReadings } = await import("../src/operations/telemetry.ts")
+  const plan = reviewReadings(
+    edited,
+    {},
+    "Tag,Observation UTC,Value,Unit\nAHU-04,2022-05-16T01:00:00Z,14,°C",
+  )
+  assert.equal(plan.added, 1)
+  assert.equal((await api.importReadings(edited.id, plan.batch)).imported, 1)
+  await assert.rejects(api.importReadings(edited.id, plan.batch), /New readings/)
+  await assert.rejects(api.importReadings(edited.id, { ...plan.batch, revision: 0 }), /changed/)
+  assert.equal((await api.sensors(edited.id)).pump.history[0].source, "import")
   await api.record(twin.id, pin.id, 17)
-  assert.equal((await api.sensors(twin.id)).pump.history[0].value, 17)
+  assert.equal((await api.sensors(twin.id)).pump.history.at(-1).value, 17)
   assert.equal((await api.workspace()).projects[0].name, edited.name)
   await inspect(edited)
   await roundTrip(edited)
