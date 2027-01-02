@@ -1,10 +1,12 @@
+import { campuses, campusRooms, campusViews, campusNote } from "./campuses"
 import { suggestedRooms } from "./walk/rooms"
 import { inspectionTemplate } from "./operations/inspection"
 import { addDays, isoDay } from "./operations/records"
 import data from "./samples.json"
 import type { Category, Pin, Twin, Vec, Sensors, SavedView } from "./types"
 
-const scenes: [keyof typeof data, string, Category, [Vec, string, string][]][] = [
+type Scene = [keyof typeof data, string, Category, [Vec, string, string][]]
+const scenes: Scene[] = [
   [
     "foundry",
     "Northline Works",
@@ -37,6 +39,12 @@ const scenes: [keyof typeof data, string, Category, [Vec, string, string][]][] =
       [[12.67, 12.76, 3.59], "Garden terrace", "Landscaped setback above the podium."],
     ],
   ],
+  ...campuses.map((c): Scene => [
+    c.id,
+    c.name,
+    "Public",
+    c.stops.filter((s) => s.pin).map((s) => [s.target, s.title, s.detail]),
+  ]),
 ]
 
 function inspectionRoute(marks: Pin[]): SavedView[] {
@@ -65,6 +73,7 @@ function inspectionRoute(marks: Pin[]): SavedView[] {
 }
 
 export const examples: Twin[] = scenes.map(([id, name, category, annotations]) => {
+  const campus = campuses.find((c) => c.id === id)
   const { faces, points, scale, offset, bounds, size } = data[id]
   const marks: Pin[] = annotations.map(([coords, label, body], i) => ({
     id: id + i,
@@ -125,11 +134,11 @@ export const examples: Twin[] = scenes.map(([id, name, category, annotations]) =
     error: null,
     photos: [],
     studio: {
-      rooms: suggestedRooms({ category }),
+      rooms: campus ? campusRooms(campus) : suggestedRooms({ category }),
       scale,
       unit: "m",
       marks,
-      views: id === "foundry" ? inspectionRoute(marks) : [],
+      views: campus ? campusViews(campus) : id === "foundry" ? inspectionRoute(marks) : [],
     },
     result: {
       mode: "example",
@@ -137,7 +146,7 @@ export const examples: Twin[] = scenes.map(([id, name, category, annotations]) =
       cameras: [],
       error: null,
       tracks: 0,
-      note: null,
+      note: campus ? campusNote : null,
       faces,
       points,
       bounds: bounds as [Vec, Vec],
