@@ -247,6 +247,7 @@ export default function App() {
   async function remove(t: Twin) {
     if (t.sample) {
       localStorage.removeItem("sample-" + t.id)
+      localStorage.removeItem("sample-shifts-" + t.id)
       setDemos(fresh())
       notify("Example restored")
       return
