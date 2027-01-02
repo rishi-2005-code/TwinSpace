@@ -829,3 +829,98 @@ test("portable rooms retain their JPEG, reject unavailable references, and keep 
     )
   }
 })
+
+const { reviewReadings, applyReadings, telemetryTemplate, observationTime } =
+  await import("../src/operations/telemetry.ts")
+const machine = { ...model, status: "ready" }
+const logTime = Date.UTC(2026, 0, 10)
+const columns = "Tag,Observation UTC,Value,Unit\n"
+test("sensor import accepts zoned dates, sorts observations, skips identical duplicates and labels their source", () => {
+  const input =
+    columns +
+    "ahu-1,2026-01-01T08:30:00+05:30,23,°C\nAHU-1,2026-01-01T01:00:00Z,-2.1,°C\nAHU-1,2026-01-01T03:00:00Z,23,°C"
+  const plan = reviewReadings(machine, {}, input, logTime)
+  assert.deepEqual(plan.issues, [])
+  assert.equal(plan.added, 2)
+  assert.equal(plan.skipped, 1)
+  assert.equal(plan.alarms, 2)
+  const { next } = applyReadings(machine, {}, plan.batch, logTime)
+  assert.deepEqual(
+    next.hvac.history.map((r) => [r.value, r.time, r.source]),
+    [
+      [-2.1, Date.UTC(2026, 0, 1, 1), "import"],
+      [23, Date.UTC(2026, 0, 1, 3), "import"],
+    ],
+  )
+  assert.deepEqual(histories(next, machine.studio), next)
+  assert.equal(reviewReadings(machine, next, csv(tables(machine, next).history), logTime).skipped, 2)
+  assert.throws(() => applyReadings(machine, next, plan.batch, logTime), /New readings/)
+  assert.throws(
+    () => applyReadings({ ...machine, role: "viewer" }, {}, plan.batch, logTime),
+    /read-only/,
+  )
+  assert.throws(() => applyReadings({ ...machine, revision: 500 }, {}, plan.batch, logTime))
+  assert.throws(() => applyReadings(machine, {}, plan.batch, 100))
+  const template = telemetryTemplate(machine)
+  assert.deepEqual(template.rows[0], [pump.id, pump.asset.tag, pump.label, "", "", pump.unit])
+  assert.equal(observationTime("2024-02-29T01:05:00.024-05:00"), Date.UTC(2024, 1, 29, 6, 5, 0, 24))
+})
+test("reading sheets reject ambiguous names, units, values, conflict overwrites, DST ambiguity and overlong histories", () => {
+  const stored = { hvac: { connected: true, history: [{ time: Date.UTC(2026, 0, 1), value: 21 }] } }
+  const valid = "AHU-1,2026-01-04T01:00:00Z,20,°C"
+  const rows = [
+    valid.replace("AHU-1", "MISSING"),
+    valid.replace("°C", "°F"),
+    valid.replace("20,°C", "1e99,°C"),
+    valid.replace("20,°C", "0xff,°C"),
+    valid.replace("Z,20", "Z,=3*5"),
+    valid.replace("Z,20", "Z,"),
+    valid.replace("00Z", "00"),
+    valid.replace("2026-01-04", "2025-02-29"),
+    valid.replace("2026-01-04", "2026-03-04"),
+    valid.replace("2026-01-04", "2025-12-04"),
+    "AHU-1,2026-01-01T00:00:00Z,22,°C",
+  ]
+  const plan = reviewReadings(machine, stored, columns + rows.join("\n"), logTime)
+  assert.equal(plan.issues.length, rows.length)
+  assert.equal(plan.added, 0)
+  const duplicated = {
+    ...machine,
+    studio: { ...machine.studio, marks: [pump, { ...pump, id: "twice", asset: null }] },
+  }
+  assert.equal(
+    reviewReadings(
+      duplicated,
+      {},
+      "Sensor,Value,Unit,Observation UTC\nFan 4,7,°C,2025-01-01T00:00:00Z",
+      logTime,
+    ).issues.length,
+    1,
+  )
+  assert.throws(() => reviewReadings(machine, {}, "Value,Tag\n1,AHU-1", logTime))
+  assert.throws(
+    () => reviewReadings(machine, {}, columns + (valid + "\n").repeat(1001), logTime),
+    /1,000/,
+  )
+  assert.throws(
+    () => reviewReadings(machine, {}, columns.replace("Tag", "Unit") + valid, logTime),
+    /unique/,
+  )
+})
+test("retention review counts only displaced records and requires an exact match at commit", () => {
+  const stored = {
+    hvac: {
+      connected: true,
+      history: Array.from({ length: 1000 }, (_, n) => ({ time: n + 1, value: n })),
+    },
+  }
+  const plan = reviewReadings(machine, stored, columns + "AHU-1,2025-12-05T06:00:00Z,20,°C", logTime)
+  assert.equal(plan.batch.retire, 1)
+  assert.throws(() => applyReadings(machine, stored, { ...plan.batch, retire: 0 }, logTime), /counts/)
+  const { next, result } = applyReadings(machine, stored, plan.batch, logTime)
+  assert.equal(result.retired, 1)
+  assert.equal(stored.hvac.history[0].time, 1)
+  assert.equal(next.hvac.history[0].time, 2)
+  assert.equal(next.hvac.history.length, 1000)
+  assert(next.hvac.connected)
+})
