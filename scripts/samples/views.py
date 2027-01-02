@@ -13,6 +13,7 @@ from embreex.mesh_construction import TriangleMesh
 from embreex.rtcore_scene import EmbreeScene
 from PIL import Image
 
+from .catalog import SCENES
 from .geometry import unit
 
 
@@ -105,13 +106,15 @@ class Renderer:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("name", choices=["foundry", "villa", "atrium"])
+    parser.add_argument("name", choices=SCENES)
     parser.add_argument("--root", type=Path, default=Path("web/public/samples"))
     parser.add_argument("--practice", action="store_true")
     args = parser.parse_args()
     path = args.root / args.name
     r = Renderer(path / "model.glb")
     eyepoint, aim, focal = {
+        "rgipt-jais": ([1.13, 0.83, 2.85], [0, -0.31, 0.52], 0.79),
+        "eib-bengaluru": ([0.29, 0.18, 2.21], [0, -0.136, 0.22], 0.947),
         "foundry": ([5.6, 0.75, 8.8], [0, -0.99, 0], 1.06),
         "atrium": ([6.0, 0.9, 7.6], [0, 0.1, 0], 0.83),
         "villa": ([6.84, 0.45, 8.7], [0, -0.21, 0], 1.07),

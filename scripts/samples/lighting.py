@@ -156,7 +156,7 @@ class Bake:
             (a * b > 0.42)
             & (np.minimum(a, b) > 0.12)
             & (self.style != "leaf")
-            & (~self.tri | (self.style == "brick"))
+            & (~self.tri | np.isin(self.style, ["brick", "glass"]))
         )
         scale = np.where(self.style == "brick", 1.65, 1.0)
         scale *= np.where(np.isin(self.style, ["asphalt", "gravel", "grass", "concrete"]), 0.74, 1.0)
@@ -245,7 +245,7 @@ class Bake:
             name="Details",
         )
 
-    def output(self, path: Path):
+    def output(self, path: Path, *, illustrative=False):
         path.mkdir(exist_ok=True, parents=True)
         self.layout(19 if self.draft else 45)
         parts = [self._flat(), self._texture()]
@@ -258,6 +258,8 @@ class Bake:
             f = part.vertices[part.faces]
             area = np.linalg.norm(np.cross(f[:, 1] - f[:, 0], f[:, 2] - f[:, 0]), axis=1)
             count = 220000 if part.uv is None else 390000
+            if illustrative:
+                count = 97000 if part.uv is None else 205000
             pick = self.rng.choice(len(area), count, p=area / area.sum())
             rand = self.rng.random((count, 2, 1), dtype="f")
             rand = np.where(rand.sum(1, keepdims=True) > 1, 1 - rand, rand)
@@ -278,9 +280,11 @@ class Bake:
             colors.append(rgb[visible])
             part.vertices = (part.vertices - origin) / scale
         points = np.concatenate(xyzs)
-        write_glb(
-            path / "model.glb", parts, {"type": "authored example", "metresPerUnit": float(scale)}
-        )
+        metadata = {"type": "authored example", "metresPerUnit": float(scale)}
+        if illustrative:
+            metadata["type"] = "Illustrative campus study"
+            metadata["accuracy"] = "Estimated layout and dimensions. Not a survey or an as-built model."
+        write_glb(path / "model.glb", parts, metadata)
         write_ply(path / "cloud.ply", points, np.concatenate(colors))
         self.progress("Saved", path, len(points), "points,", sum(len(s.faces) for s in parts), "faces")
         return dict(
