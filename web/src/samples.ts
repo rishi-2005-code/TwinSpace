@@ -17,6 +17,9 @@ const scenes: [keyof typeof data, string, Category, [Vec, string, string][]][] =
         "Three roof fans above the loading hall. Check access before maintenance.",
       ],
       [[-6.05, 11.95, 4.15], "Roof monitor", "Raised ridge vent above the central production bay."],
+      [[15.54, 7.15, 2.55], "Solar array", "Roof-mounted array on the loading hall. Inverter output."],
+      [[19.21, 3.18, 4.8], "Dock door 1", "Sectional loading door at the east end of the hall."],
+      [[-15.505, 8.85, 9.6], "Office air handler", "Supply air temperature for the office wing."],
     ],
   ],
   [
@@ -79,11 +82,16 @@ export const examples: Twin[] = scenes.map(([id, name, category, annotations]) =
   }))
   if (id === "foundry") {
     marks[1] = { ...marks[1], state: "sensor", unit: "°C", low: 16, high: 29, staleMinutes: 30 }
+    marks[3] = { ...marks[3], state: "sensor", unit: "kW", low: 0, high: 5, staleMinutes: 15 }
+    marks[5] = { ...marks[5], state: "sensor", unit: "°C", low: 16, high: 27, staleMinutes: 15 }
     const today = isoDay()
     const units = [
       ["ENT-01", "Structure", "Office wing", "Site team", "normal", "Check entry hardware", 7],
       ["AHU-02", "HVAC", "Loading hall", "Maintenance", "high", "Inspect roof fans", -2],
       ["RFM-03", "Structure", "Production bay", "Facilities", "normal", "Check roof seals", 14],
+      ["PV-04", "Electrical", "Loading hall", "Energy team", "normal", "Check inverter connection", 0],
+      ["DOCK-01", "Mechanical", "Loading hall", "Facilities", "high", "Review door seals", -1],
+      ["AHU-01", "HVAC", "Office wing", "Maintenance", "critical", "Review supply air alarm", 0],
     ] as const
     units.forEach(([tag, system, zone, owner, criticality, title, offset], i) => {
       marks[i].asset = {
@@ -110,6 +118,17 @@ export const examples: Twin[] = scenes.map(([id, name, category, annotations]) =
         ],
       }
     })
+    const door = marks[4].asset!.orders[0]
+    door.status = "closed"
+    door.result = "attention"
+    door.finished = Date.now() - 86400000
+    door.interval = 0
+    door.resolution = "Lower seal split. Schedule a replacement."
+    door.checks = [
+      { id: "frame", label: "Frame condition", state: "passed", note: "" },
+      { id: "weather", label: "Bottom seal intact", state: "failed", note: "Split near corner" },
+    ]
+    marks[2].asset!.orders = []
   }
   return {
     id,
@@ -150,6 +169,22 @@ export const examples: Twin[] = scenes.map(([id, name, category, annotations]) =
 // The teaching dataset is created once on page load. It is never sent to a sensor endpoint.
 export function exampleSensors(now = Date.now()): Sensors {
   return {
+    foundry3: {
+      connected: false,
+      history: Array.from({ length: 40 }, (_, i) => ({
+        time: now - (39 - i) * 300000 - 2400000,
+        value: Math.round((2.4 + Math.cos(i / 10) * 1.6 + Math.sin(i / 4) / 3) * 100) / 100,
+      })),
+    },
+    foundry5: {
+      connected: false,
+      history: Array.from({ length: 48 }, (_, i) => ({
+        time: now - (47 - i) * 300000,
+        value:
+          Math.round((21 + Math.sin(i / 3) * 1.3 + Math.cos(i / 7) + Math.max(0, i - 33) * 0.67) * 10) /
+          10,
+      })),
+    },
     foundry1: {
       connected: false,
       history: Array.from({ length: 80 }, (_, i) => ({
