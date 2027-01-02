@@ -188,7 +188,7 @@ export function downloadCSV(twin: Twin, sensors: Sensors, id: TableId) {
   )
 }
 
-const html = (v: Cell) =>
+export const html = (v: Cell) =>
   String(v ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
