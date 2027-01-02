@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import accounts, collaboration, projects, readings, store
+from . import accounts, collaboration, projects, readings, shifts, store
 from .config import ALLOWED_HOSTS, MAX_BATCH, WEB
 from .jobs import Queue
 
@@ -105,5 +105,6 @@ app.include_router(accounts.router)
 app.include_router(collaboration.router)
 app.include_router(projects.router)
 app.include_router(readings.router)
+app.include_router(shifts.router)
 if (WEB / "index.html").is_file():
     app.mount("/", StaticFiles(directory=WEB, html=True), name="studio")

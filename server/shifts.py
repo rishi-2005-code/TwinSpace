@@ -1,11 +1,18 @@
 """Project-scoped handovers with a point-in-time equipment snapshot and one receipt."""
 
+import json
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import Field, StringConstraints, model_validator
 
-from .schemas import Data, Id, Name
+from .accounts import user
+from .collaboration import accessible, activity
+from .schemas import Data, Id, Name, Studio
+from .store import connect, now
+
+router = APIRouter(prefix="/api/projects")
 
 Minutes = Annotated[int, Field(strict=True, ge=0, le=1440)]
 Units = Annotated[int, Field(strict=True, ge=0, le=100000000)]
@@ -159,3 +166,118 @@ def capture(db, pid, studio, stamp, offset):
         )
     flags.sort(key=lambda pair: pair[0])
     return {**totals, "flagged": len(flags), "items": [item for _, item in flags[:24]]}
+
+
+def actor_name(db, account):
+    name = db.execute("SELECT username FROM owners WHERE id=?", (account,)).fetchone()[0]
+    return name or "Guest"
+
+
+def unpack(row):
+    return {
+        **json.loads(row["payload"]),
+        "receipt": json.loads(row["receipt"]) if row["receipt"] else None,
+    }
+
+
+@router.get("/{pid}/shifts")
+def entries(pid: str, before: int = Query(0, ge=0, le=2**53 - 1), account: str = Depends(user)):
+    with connect() as db:
+        db.execute("BEGIN")
+        accessible(db, account, pid)
+        count, received = db.execute(
+            "SELECT COUNT(*),COUNT(receipt) FROM shifts WHERE project=?", (pid,)
+        ).fetchone()
+        records = db.execute(
+            """SELECT payload,receipt FROM shifts WHERE project=? AND sequence<?
+            ORDER BY sequence DESC LIMIT 51""",
+            (pid, before or count + 1),
+        ).fetchall()
+        items = [unpack(r) for r in records[:50]]
+        return {
+            "total": count,
+            "version": count + received,
+            "before": items[-1]["sequence"] if len(records) > 50 else None,
+            "items": items,
+        }
+
+
+@router.post("/{pid}/shifts")
+def handover(pid: str, entry: Handover, account: str = Depends(user)):
+    with connect(write=True) as db:
+        row = accessible(db, account, pid, "editor")
+        actor = actor_name(db, account)
+        prev = db.execute(
+            "SELECT payload,receipt FROM shifts WHERE project=? AND shift=?", (pid, entry.id)
+        ).fetchone()
+        if prev:
+            existing = unpack(prev)
+            if existing["input"] == entry.model_dump() and existing["actor"] == actor:
+                return existing
+            raise HTTPException(409, "This shift ID was already used. Refresh the shift log.")
+        if row["status"] != "ready" or row["revision"] != entry.revision:
+            raise HTTPException(409, "The twin changed. Reopen the project before saving the handover.")
+        stamp = now()
+        if entry.end > stamp:
+            raise HTTPException(422, "The handover must describe a completed shift.")
+        line = " ".join(entry.line.lower().split())
+        overlap = db.execute(
+            """SELECT 1 FROM shifts WHERE project=? AND line=?
+            AND end>? AND start<? LIMIT 1""",
+            (pid, line, entry.start, entry.end),
+        ).fetchone()
+        if overlap:
+            raise HTTPException(409, "Another shift overlaps this time on the same line.")
+        seq = db.execute(
+            "SELECT COALESCE(MAX(sequence),0)+1 FROM shifts WHERE project=?", (pid,)
+        ).fetchone()[0]
+        snapshot = capture(db, pid, Studio.model_validate_json(row["studio"]), stamp, entry.utcOffset)
+        record = {
+            "sequence": seq,
+            "actor": actor,
+            "time": stamp,
+            "input": entry.model_dump(),
+            "snapshot": snapshot,
+        }
+        db.execute(
+            """INSERT INTO shifts(project,sequence,shift,line,start,end,payload)
+            VALUES (?,?,?,?,?,?,?)""",
+            (pid, seq, entry.id, line, entry.start, entry.end, json.dumps(record)),
+        )
+        activity(
+            db,
+            pid,
+            account,
+            "handover",
+            f"Shift {seq} · {entry.line} · {snapshot['flagged']} equipment flags",
+        )
+        return {**record, "receipt": None}
+
+
+@router.post("/{pid}/shifts/{sid}/receive")
+def receive(pid: str, sid: Id, details: Receipt, account: str = Depends(user)):
+    with connect(write=True) as db:
+        accessible(db, account, pid, "editor")
+        row = db.execute(
+            "SELECT payload,receipt FROM shifts WHERE project=? AND shift=?", (pid, sid)
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "Handover not found.")
+        entry = unpack(row)
+        actor = actor_name(db, account)
+        if old := entry["receipt"]:
+            if old["actor"] == actor and old["name"] == details.name:
+                return entry
+            raise HTTPException(409, "The incoming shift already acknowledged this handover.")
+        receipt = {"name": details.name, "time": max(entry["time"], now()), "actor": actor}
+        db.execute(
+            "UPDATE shifts SET receipt=? WHERE project=? AND shift=?", (json.dumps(receipt), pid, sid)
+        )
+        activity(
+            db,
+            pid,
+            account,
+            "receipt",
+            f"Received shift {entry['sequence']} · {entry['input']['line']}",
+        )
+        return {**entry, "receipt": receipt}
