@@ -13,7 +13,7 @@ export function FloorMap({ plan, here, go }: Props) {
   const fittings = useMemo(() => plan.suites.map((s) => furniture(s).map((x) => x.bounds)), [plan])
   const w = plan.right - plan.left + 2
   const fullHeight = plan.length + lobby.d + 2,
-    h = detail ? fullHeight : Math.min(w * 1.06, fullHeight)
+    h = detail || plan.suites.length <= 8 ? fullHeight : Math.min(w * 1.36, fullHeight)
   const y = clamp(here.z - h * 0.48, -plan.length - 1, lobby.d + 1 - h)
   const target = (key: string | null, name: string) =>
     go
@@ -32,7 +32,7 @@ export function FloorMap({ plan, here, go }: Props) {
       : {}
   return (
     <svg
-      className={"tourPlan" + (detail ? " detail" : "")}
+      className={"tourPlan" + (detail ? " detail" : "") + (plan.suites.length <= 8 ? " compact" : "")}
       aria-label="Floor plan and walking direction"
       viewBox={[plan.left - 1, y, w, h].join(" ")}
       role={detail ? "group" : "img"}
