@@ -137,7 +137,7 @@ export type Reading = {
   time: number
   received?: number
   value: number
-  source?: "manual" | "device" | "unknown"
+  source?: "manual" | "device" | "import" | "unknown"
 }
 export type Sensors = Record<string, { connected: boolean; history: Reading[] }>
 export type Tool = "orbit" | "pan" | "pin" | "measure" | "scale" | "area"

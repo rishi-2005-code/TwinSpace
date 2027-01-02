@@ -83,7 +83,12 @@ function Monitor({ twin, pin, sensors, refresh }: MonitorProps) {
             <small>
               {new Date(latest.time).toLocaleString()}
               {latest.source && latest.source !== "unknown"
-                ? " · " + (latest.source === "manual" ? "Manual entry" : "Device")
+                ? " · " +
+                  (latest.source === "manual"
+                    ? "Manual entry"
+                    : latest.source === "import"
+                      ? "CSV import"
+                      : "Device")
                 : ""}
             </small>
           </div>

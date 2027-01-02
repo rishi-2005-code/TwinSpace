@@ -320,7 +320,9 @@ export function histories(raw: unknown, studio: Studio): Sensors {
         time: time(r.time),
         ...(r.received === undefined ? {} : { received: time(r.received) }),
         value: num(r.value),
-        ...(r.source === undefined ? {} : { source: choice(r.source, ["manual", "device", "unknown"]) }),
+        ...(r.source === undefined
+          ? {}
+          : { source: choice(r.source, ["manual", "device", "import", "unknown"]) }),
       }
     })
     sensors[pin.id] = { connected: false, history }

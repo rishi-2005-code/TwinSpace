@@ -11,7 +11,7 @@ export async function readSheet(file: Blob) {
   }
 }
 
-export function parseSheet(source: string): Row[] {
+export function parseSheet(source: string, kind: "register" | "readings" = "register"): Row[] {
   if (source.length > maxBytes || new TextEncoder().encode(source).length > maxBytes)
     throw new Error("Choose a CSV file up to 2 MiB.")
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(source))
@@ -34,7 +34,9 @@ export function parseSheet(source: string): Row[] {
   function flush() {
     push()
     if (fields.length > 1 || fields[0].trim()) {
-      if (rows.length >= 251) throw fail("A register can contain up to 250 assets.")
+      if (kind === "readings" && rows.length >= 1001) throw fail("Choose at most 1,000 observations.")
+      if (kind === "register" && rows.length >= 251)
+        throw fail("A register can contain up to 250 assets.")
       rows.push({ line: start, fields })
     }
     fields = []
@@ -75,7 +77,12 @@ export function parseSheet(source: string): Row[] {
   if (quoted) throw fail("Close the quoted value.")
   if (field.length > 4096) throw fail("Cell exceeds 4,096 characters.")
   if (fields.length || field || ended) flush()
-  if (rows.length < 2) throw new Error("Include column headers and at least one asset.")
+  if (rows.length < 2)
+    throw new Error(
+      kind === "readings"
+        ? "Include column headers and at least one observation."
+        : "Include column headers and at least one asset.",
+    )
   return rows
 }
 
