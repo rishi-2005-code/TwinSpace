@@ -1,4 +1,6 @@
 import { Signal } from "./Signal"
+import type { Group } from "three"
+import { SiteOverview, wholeSite, type PlantFilter } from "./SiteOverview"
 import { ReadingImport } from "./ReadingImport"
 import { useState } from "react"
 import {
@@ -14,6 +16,7 @@ import {
   Download,
   FileChartColumn,
   FileText,
+  LayoutDashboard,
   MapPinPlus,
   Package,
   Pencil,
@@ -62,6 +65,8 @@ import type { Target } from "./portfolio"
 
 import type { RegisterPlan } from "./register"
 interface Props {
+  source: Group | null
+  inspect: (ids: string[], first: string, filters: PlantFilter) => void
   resume: RegisterPlan | null
   locateImport: (plan: RegisterPlan | null) => void
   initial?: Target
@@ -79,8 +84,9 @@ interface Props {
   rebuild: () => void
   calibrate: () => void
 }
-type View = "assets" | "work" | "sensors" | "quality" | "reports" | "team"
+type View = "overview" | "assets" | "work" | "sensors" | "quality" | "reports" | "team"
 const pages = [
+  ["overview", "Overview", LayoutDashboard],
   ["assets", "Assets", Package],
   ["work", "Work orders", ClipboardList],
   ["sensors", "Sensors", Radio],
@@ -119,7 +125,13 @@ function Empty({
 
 export function Operations(props: Props) {
   const { twin, sensors, close, notify, add, edit, focus } = props
-  const [view, setView] = useState<View>(props.initial?.view ?? "assets")
+  const [view, setView] = useState<View>(
+    props.initial?.view ??
+      (twin.studio.marks.some((m) => m.kind === "pin" && (m.asset || m.state !== "info"))
+        ? "overview"
+        : "assets"),
+  )
+  const [plant, setPlant] = useState(props.initial?.plant ?? wholeSite)
   const [query, setQuery] = useState(props.initial?.query ?? "")
   const [filter, setFilter] = useState(props.initial?.filter ?? "")
   const [trend, setTrend] = useState<Pin | null>(null)
@@ -329,9 +341,10 @@ export function Operations(props: Props) {
           readOnly={readOnly}
           busy={busy}
           lock={setBusy}
-          back={() => show("work")}
+          back={() => (view === "overview" ? setDraft(null) : show("work"))}
           done={(message) => {
-            show("work")
+            if (view === "overview") setDraft(null)
+            else show("work")
             notify(message)
           }}
         />
@@ -361,6 +374,22 @@ export function Operations(props: Props) {
               ),
             )}
           </nav>
+          {view === "overview" && (
+            <SiteOverview
+              twin={twin}
+              source={props.source}
+              sensors={sensors}
+              issue={props.sensorIssue}
+              add={add}
+              edit={edit}
+              locate={focus}
+              trend={setTrend}
+              manage={setDraft}
+              inspect={(ids, first) => props.inspect(ids, first, plant)}
+              filters={plant}
+              update={setPlant}
+            />
+          )}
           {view === "assets" && (
             <>
               <div className="opsBar">

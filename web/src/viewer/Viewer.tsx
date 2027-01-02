@@ -5,6 +5,7 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type Ref,
@@ -62,6 +63,7 @@ import { PanelContent, type Panel } from "./Panels"
 import { AreaDialog } from "../operations/AreaDialog"
 import { polygon, corners, measureText } from "../operations/geometry"
 import { newAsset, isLate, isStale } from "../operations/records"
+import type { Round } from "../operations/site"
 import type { Target } from "../operations/portfolio"
 import { temporaryPins, undoPosition, placeNext, type RegisterPlan } from "../operations/register"
 import { Operations } from "../operations/Operations"
@@ -196,6 +198,7 @@ export default function Viewer({ linkedView, twin, onSave, rebuild, rename, noti
   const [section, setSection] = useState<Section | null>(null)
   const [panel, setPanel] = useState<Panel | "views" | null>(null)
   const [walking, setWalking] = useState(false)
+  const [round, setRound] = useState<(Round & { plant: Target["plant"] }) | null>(null)
   const [ready, setReady] = useState(false)
   const [loading, setLoading] = useState(false)
   const [fallback, setFallback] = useState(false)
@@ -221,6 +224,10 @@ export default function Viewer({ linkedView, twin, onSave, rebuild, rename, noti
   const overlay = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const world = useRef<World | null>(null)
+  const overviewSource = useMemo(
+    () => (ready && ops ? (world.current?.walkSource() ?? null) : null),
+    [ready, retry, twin.id, ops],
+  )
   const [register, setRegister] = useState<RegisterPlan | null>(null)
   const placing = register && !ops ? register : null
   const unplaced = placing?.rows.filter((r) => !r.at) ?? []
@@ -1007,6 +1014,12 @@ export default function Viewer({ linkedView, twin, onSave, rebuild, rename, noti
       )}
       {ops && (
         <Operations
+          source={overviewSource}
+          inspect={(ids, first, plant) => {
+            setOps(false)
+            setRound({ ids, first, plant })
+            setWalking(true)
+          }}
           refresh={sensorRefresh}
           initial={typeof ops === "object" ? ops : undefined}
           sensorIssue={sensorIssue}
@@ -1070,7 +1083,18 @@ export default function Viewer({ linkedView, twin, onSave, rebuild, rename, noti
           <Walk
             twin={twin}
             source={() => world.current?.walkSource() ?? null}
-            close={() => setWalking(false)}
+            round={round}
+            sensors={sensors}
+            sensorIssue={sensorIssue}
+            close={(selected) => {
+              setWalking(false)
+              if (round)
+                setOps({
+                  view: "overview",
+                  plant: round.plant ? { ...round.plant, selected } : undefined,
+                })
+              setRound(null)
+            }}
             save={onSave}
           />
         </Suspense>

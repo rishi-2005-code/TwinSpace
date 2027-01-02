@@ -1,9 +1,11 @@
+import type { PlantFilter } from "./SiteOverview"
 import type { Twin } from "../types"
 import type { Appointment } from "./calendar"
 import { assetsOf, ordersOf, addDays, priorityWeight, isoDay } from "./records"
 
 export type Target = {
-  view: "assets" | "work" | "quality"
+  view: "assets" | "work" | "quality" | "overview" | "sensors"
+  plant?: PlantFilter
   filter?: string
   query?: string
   orderId?: string
