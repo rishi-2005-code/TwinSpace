@@ -6,6 +6,7 @@ import { clamp } from "./motion"
 import { gallery, ceiling as h, oak, stone, trim } from "./gallery"
 import { fixture, glazing, luminous, sunPatch } from "./daylight"
 import { painted, panel, sign, floor, plaster } from "./surfaces"
+import { teachingWall } from "./teaching"
 import { roomPhoto } from "./images"
 import { furniture, furnish } from "./furnish"
 
@@ -127,17 +128,34 @@ export function interiors(
     const construct = () => {
       const g = p.group(root, s.x, 0, s.z)
       g.rotation.y = (s.sign * Math.PI) / 2
-      const factory = use === "Workshop" || use === "Storage"
-      const office = use === "Office" || use === "Control room"
-      const kind = factory ? "concrete" : office ? "carpet" : use === "Gallery" ? "stone" : "oak"
+      const factory = ["Workshop", "Storage", "EV lab", "Energy lab"].includes(use)
+      const office = ["Office", "Control room", "Computer lab", "Auditorium", "Library"].includes(use)
+      const kind = factory
+        ? "concrete"
+        : office
+          ? "carpet"
+          : use === "Gallery" || use === "Classroom"
+            ? "stone"
+            : "oak"
       floor(p, g, 0, 0, width, depth, kind)
       p.box(g, 0, h + 0.05, 0, width, 0.1, depth, "#f6f1e5")
-      const accent = office ? "#819b9a" : factory ? "#829091" : use === "Bedroom" ? "#93a391" : "#c49e7d"
+      const accent =
+        use === "Auditorium"
+          ? "#543536"
+          : office
+            ? "#819b9a"
+            : factory
+              ? "#829091"
+              : use === "Bedroom"
+                ? "#93a391"
+                : "#c49e7d"
       p.box(g, 0, h * 0.5, -depth / 2 + 0.1, width - 0.156, h - 0.236, 0.024, plaster(p, accent))
       const photo = roomPhoto(twin, s.room)
       const back = p.group(g, 0, 1.74, -depth / 2 + 0.162)
       if (photo) wallPicture(p, back, s, photo, redraw, abort.signal)
-      else {
+      else if (use === "Auditorium" || use === "Classroom") {
+        teachingWall(p, back, width, s.room.name, use === "Auditorium")
+      } else {
         glazing(p, back, Math.min(width * 0.71, 6.8), 2.32)
         sunPatch(p, g, width, depth)
       }

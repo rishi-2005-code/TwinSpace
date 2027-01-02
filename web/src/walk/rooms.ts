@@ -9,6 +9,13 @@ export const furnishings = [
   "Kitchen",
   "Bedroom",
   "Gallery",
+  "Classroom",
+  "Computer lab",
+  "Library",
+  "Auditorium",
+  "Student room",
+  "Energy lab",
+  "EV lab",
   "Empty",
 ] as const
 export type Furnishing = (typeof furnishings)[number]
