@@ -156,6 +156,31 @@ test("flooring, signage and glazing generate real, reusable texture maps offline
   parts.dispose()
 })
 
+test("teaching rooms preserve wall and furniture clearance across size changes", async () => {
+  const { furnishings } = await import("../src/walk/rooms.ts")
+  const { furniture } = await import("../src/walk/furnish.ts")
+  const academic = furnishings.slice(furnishings.indexOf("Classroom"), furnishings.indexOf("Empty"))
+  for (const width of [5, 5.62, 5.63, 6.4, 7.2, 9.8, 10.5, 14])
+    for (const depth of [5, 6.4, 6.62, 7.54, 8.9, 12.8, 13.2, 14]) {
+      for (const s of floorPlan(academic.map((use) => ({ ...newRoom(use), width, depth }))).suites) {
+        const items = furniture(s).map((i) => i.bounds)
+        const where = [s.room.use, width, depth].join(" ")
+        for (const [i, o] of items.entries()) {
+          assert(Math.abs(s.z - o.z) + o.d / 2 < s.d / 2 - 0.08, where)
+          assert(Math.abs(s.x - o.x) + o.w / 2 < s.w / 2 - 0.08, where)
+          assert(Math.abs(s.z - o.z) - o.d / 2 > 0.29, where)
+          for (const other of items.slice(0, i)) {
+            assert(
+              Math.abs(other.z - o.z) >= (other.d + o.d) / 2 ||
+                Math.abs(other.x - o.x) >= (other.w + o.w) / 2,
+              where,
+            )
+          }
+        }
+      }
+    }
+})
+
 test("all furnished rooms have an unobstructed entrance and an unbroken route to the window", async () => {
   const { furnishings } = await import("../src/walk/rooms.ts")
   const { furniture } = await import("../src/walk/furnish.ts")
