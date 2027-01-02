@@ -924,3 +924,60 @@ test("retention review counts only displaced records and requires an exact match
   assert.equal(next.hvac.history.length, 1000)
   assert(next.hvac.connected)
 })
+
+const { siteStations, actionOf, filterStations, stationSheet, itinerary } =
+  await import("../src/operations/site.ts")
+const { examples: plants, exampleSensors: illustrations } = await import("../src/samples.ts")
+const factory = plants.find((t) => t.id === "foundry")
+test("an equipment round surfaces overdue, stale, failed and corrective work without duplicating a stop", () => {
+  const sensors = illustrations()
+  const stations = siteStations(factory, sensors)
+  assert.equal(stations.length, 6)
+  assert.equal(stations[0].tag, "AHU-01")
+  assert.equal(stations[0].sensor.alarm, true)
+  assert.equal(filterStations(stations, "", "flagged").length, 4)
+  const hall = filterStations(stations, "", "flagged", "Loading hall")
+  assert.deepEqual(hall.map((s) => s.tag).sort(), ["AHU-02", "DOCK-01", "PV-04"])
+  const dock = hall.find((s) => s.tag === "DOCK-01")
+  assert.equal(actionOf(dock).result, "attention")
+  assert.equal(dock.late.length, 0)
+  assert.equal(filterStations(stations, "inverter Stale", "review")[0].tag, "PV-04")
+  const fan = filterStations(stations, "inspect fans")[0]
+  assert.equal(fan.late.length, 1)
+  const ids = hall.map((s) => s.pin.id)
+  const route = itinerary(stations.toReversed(), { ids: [...ids, "removed", ids[0]], first: ids[1] })
+  assert.deepEqual(
+    route.map((s) => s.pin.id),
+    [ids[1], ids[2], ids[0]],
+  )
+  const sheet = stationSheet(factory, route)
+  assert.equal(sheet.rows.length, 3)
+  assert(sheet.rows.every((row) => row.length === sheet.labels.length))
+  assert.match(csv(sheet), /illustrative/)
+  assert.match(csv(sheet), /Corrective work needed/)
+  assert.match(csv(sheet), /Stale reading/)
+  assert.equal(siteStations(factory, sensors, true).filter((s) => s.unavailable).length, 3)
+  const revised = structuredClone(factory)
+  const orders = revised.studio.marks.find((m) => m.id === dock.pin.id).asset.orders
+  orders.push({
+    ...newOrder(dock.pin),
+    followUpOf: orders[0].id,
+    checks: [{ state: "failed", label: "Seal", note: "Split", id: "seal" }],
+  })
+  const next = filterStations(siteStations(revised, sensors), "DOCK-01")[0]
+  assert.equal(next.findings.length, 0)
+  assert.equal(next.failed.length, 1)
+  assert.equal(next.status, "attention")
+  assert.equal(actionOf(next).id, orders[1].id)
+})
+test("missing data, stale readings and empty non-equipment pins cannot imply healthy equipment", () => {
+  const rows = siteStations(model, {})
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].status, "review")
+  assert.deepEqual(rows[0].concerns, ["No reading"])
+  const stale = siteStations(model, { hvac: { history: [{ time: 1, value: 45 }] } }, false, 700000)
+  assert.deepEqual(stale[0].concerns, ["Last value outside limits", "Stale reading"])
+  const normal = siteStations(model, { hvac: { history: [{ time: 1, value: 14 }] } }, false, 200)
+  assert.equal(normal[0].status, "clear")
+  assert.equal(siteStations(plants[1], {}).length, 0)
+})

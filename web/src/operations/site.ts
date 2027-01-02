@@ -190,3 +190,16 @@ export function stationSheet(twin: Twin, stations: Station[], now = Date.now()) 
     }),
   }
 }
+
+export type Round = { ids: string[]; first: string }
+// Keep the itinerary stable while readings and work change. Start at the
+// chosen pin, wrap once and skip pins no longer available on the project.
+export function itinerary(stations: Station[], round: Round) {
+  const indexed = new Map(stations.map((s) => [s.pin.id, s]))
+  const ids = Array.from(new Set(round.ids))
+  const offset = Math.max(0, ids.indexOf(round.first))
+  return [...ids.slice(offset), ...ids.slice(0, offset)].flatMap((id) => {
+    const s = indexed.get(id)
+    return s ? [s] : []
+  })
+}
