@@ -89,3 +89,75 @@ def test_query_single_channel_bounded_history(client, feed):
     assert client.get(uri + "/sensors?sensor=other").status_code == 404
     client.cookies.clear()
     assert client.get(uri + "/sensors?sensor=pump").status_code == 401
+
+
+def batch(*series, retire=0):
+    return {"revision": 1, "series": list(series), "retire": retire}
+
+
+def series(pin="pump", start=1000, count=1, previous=None):
+    return {
+        "pin": pin,
+        "unit": "kPa",
+        "previous": previous,
+        "samples": [{"time": start + i, "value": i - 12.5} for i in range(count)],
+    }
+
+
+def test_bulk_readings_order_provenance_auth_and_race(client, feed):
+    uri, url, headers, clock = feed
+    source = uri + "/sensors/import"
+    data = batch(series(count=2), series("pipe", count=2))
+    response = client.post(source, json=data)
+    assert response.status_code == 201, response.text
+    assert response.json() == {"imported": 4, "retired": 0, "received": clock[0]}
+    assert client.post(source, json=data).status_code == 409
+    assert client.post(source, json={**data, "revision": 0}).status_code == 409
+    history = client.get(uri + "/sensors?full=true").json()
+    assert history["pump"]["connected"] and not history["pipe"]["connected"]
+    assert history["pump"]["history"] == [
+        {"time": 1000 + i, "value": i - 12.5, "source": "import", "received": clock[0]}
+        for i in range(2)
+    ]
+    audit = client.get(uri + "/activity").json()[0]
+    assert audit["action"] == "reading" and "4 observations" in audit["summary"]
+    clock[0] += 1000
+    assert client.post(url, json={"value": 55}, headers=headers).status_code == 201
+    # An active feed advancing after preview must invalidate every series in the sheet.
+    stale = batch(series("pipe", start=1004, previous=1001), series(start=1004, previous=1001))
+    assert client.post(source, json=stale).status_code == 409
+    assert len(client.get(uri + "/sensors").json()["pipe"]["history"]) == 2
+    client.cookies.clear()
+    assert client.get("/api/workspace").status_code == 200
+    assert client.post(source, json=data, headers=headers).status_code == 404
+
+
+def test_bulk_readings_validate_whole_batch_before_writing(client, feed):
+    uri, _, _, clock = feed
+    source = uri + "/sensors/import"
+    for broken in [
+        series(),
+        series("not-the-pin"),
+        series("pipe", start=clock[0] + 100),
+        {**series("pipe"), "unit": "bar"},
+        {**series("pipe"), "samples": []},
+        {**series("pipe"), "samples": [{"time": 5, "value": False}]},
+        {**series("pipe"), "samples": [{"time": 10, "value": -1e20}]},
+        {**series("pipe"), "samples": [{"time": 1, "value": 0}] * 2},
+        {**series("pipe"), "samples": [{"time": 3, "value": 0}, {"time": 2, "value": 1}]},
+        {**series("pipe"), "samples": [{"time": 10, "value": 1, "source": "device"}]},
+        series("pipe", count=1000),
+    ]:
+        assert client.post(source, json=batch(series(), broken)).status_code == 422
+    assert all(not s["history"] for s in client.get(uri + "/sensors").json().values())
+
+
+def test_bulk_retention_is_explicit_and_preserves_last_1000(client, feed):
+    uri, _, _, _ = feed
+    source = uri + "/sensors/import"
+    assert client.post(source, json=batch(series(count=1000))).status_code == 201
+    more = series(start=2000, count=20, previous=1999)
+    assert client.post(source, json=batch(more)).status_code == 409
+    assert client.post(source, json=batch(more, retire=20)).status_code == 201
+    history = client.get(uri + "/sensors?full=true").json()["pump"]["history"]
+    assert [p["time"] for p in history] == list(range(1020, 2020))

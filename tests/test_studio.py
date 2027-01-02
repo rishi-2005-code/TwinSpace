@@ -168,6 +168,22 @@ def test_team_permissions_and_project_activity(client):
     assert client.get(base + "/sensors").status_code == 200
     assert client.patch(base, json={"revision": 1, "name": "New"}).status_code == 403
     assert client.post(base + "/sensors/thermometer/values", json={"value": 28}).status_code == 403
+    forbidden = client.post(
+        base + "/sensors/import",
+        json={
+            "revision": 1,
+            "retire": 0,
+            "series": [
+                {
+                    "pin": "thermometer",
+                    "unit": "",
+                    "previous": None,
+                    "samples": [{"time": 10000, "value": 28}],
+                }
+            ],
+        },
+    )
+    assert forbidden.status_code == 403
     assert client.put(team, json={"role": "editor"}).status_code == 403
     assert client.delete(base).status_code == 403
     as_user(alice)
