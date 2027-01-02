@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import type { CampusVisit } from "../viewer/links"
 import type { Group } from "three"
 import {
   ArrowDown,
@@ -40,6 +41,7 @@ import { RoomEditor } from "./RoomEditor"
 import "./walk.css"
 
 type Props = {
+  visit?: CampusVisit
   twin: Twin
   save: (s: Studio) => Promise<void>
   close: () => void
@@ -54,15 +56,16 @@ const panels = {
 type Drawer = keyof typeof panels
 const origin: Navigation = { ...start, y: 0, id: null, eye: false, guided: false, blocked: false }
 
-export default function Walk({ twin, save, close, source }: Props) {
+export default function Walk({ visit, twin, save, close, source }: Props) {
   const campus = campusFor(twin)
   const [rooms, setRooms] = useState(() =>
     twin.studio.rooms?.length ? twin.studio.rooms : suggestedRooms(twin),
   )
   const plan = useMemo(() => floorPlan(rooms), [rooms])
+  const startInside = !!visit?.inside && rooms.some((r) => r.id === visit.stop.key)
   const [here, setHere] = useState(origin)
   const [settings, setSettings] = useState<Settings>(() => ({
-    realm: campus ? "scan" : "rooms",
+    realm: campus && !startInside ? "scan" : "rooms",
     uniform: twin.category === "Industrial" ? "field" : "studio",
     camera: "third",
     free: false,
@@ -213,6 +216,10 @@ export default function Walk({ twin, save, close, source }: Props) {
       if (pending.current) {
         runtime.world.jump(pending.current)
         pending.current = null
+      } else if (visit && campus) {
+        runtime.world.jump({ stop: visit.stop, approach: visit.inside })
+        if (startInside) runtime.world.jump({ room: visit.stop.key })
+        else if (visit.inside) tip("This sample room was removed on this device. Showing its entrance.")
       }
       return () => {
         runtime.dispose()

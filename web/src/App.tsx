@@ -78,6 +78,7 @@ export default function App() {
   const [demos, setDemos] = useState(fresh)
   const [selected, setSelected] = useState(() => destination(location.hash).project)
   const [viewLink, setViewLink] = useState(() => destination(location.hash).view)
+  const [visit, setVisit] = useState(() => destination(location.hash).visit)
   const [failed, setFailed] = useState("")
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [backup, setBackup] = useState<File>()
@@ -103,16 +104,18 @@ export default function App() {
   const select = (p: Twin, target?: Target) => {
     pending.current = target ? { id: p.id, target } : null
     setViewLink("")
+    setVisit(undefined)
     setSelected(p.id)
     history.replaceState(null, "", "#" + p.id)
     setSidebar(false)
   }
   useEffect(() => {
     function follow() {
-      const { project, view } = destination(location.hash)
+      const { project, view, visit } = destination(location.hash)
       pending.current = null
       setSelected(project)
       setViewLink(view)
+      setVisit(visit)
     }
     window.addEventListener("hashchange", follow)
     return () => window.removeEventListener("hashchange", follow)
@@ -464,6 +467,11 @@ export default function App() {
               key={active.id}
               twin={active}
               linkedView={active.id === selected ? viewLink : ""}
+              visit={active.id === selected && active.sample ? visit : undefined}
+              finishVisit={() => {
+                setVisit(undefined)
+                history.replaceState(null, "", "#" + active.id)
+              }}
               ref={(handle) => {
                 viewer.current = handle
                 if (handle && pending.current?.id === active.id) {
@@ -549,6 +557,8 @@ export default function App() {
           reload={async () => {
             await reload()
             setSelected("")
+            setViewLink("")
+            setVisit(undefined)
             history.replaceState(null, "", location.pathname)
             if (resumeUpload) {
               setResumeUpload(false)

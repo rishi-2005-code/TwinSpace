@@ -37,6 +37,7 @@ import {
   TriangleRight,
   X,
 } from "lucide-react"
+import type { CampusVisit } from "./links"
 import { campusFor } from "../campuses"
 import { exampleSensors } from "../samples"
 import { api } from "../api"
@@ -77,6 +78,8 @@ export interface ViewerHandle {
 }
 interface Props {
   linkedView: string
+  visit?: CampusVisit
+  finishVisit: () => void
   twin: Twin
   onSave: (s: Studio) => Promise<void>
   rebuild: () => void
@@ -185,7 +188,18 @@ function projectOverlay(el: HTMLDivElement, w: World, marks: Mark[], start: Vec 
   }
 }
 
-export default function Viewer({ linkedView, twin, onSave, rebuild, rename, notify, help, ref }: Props) {
+export default function Viewer({
+  linkedView,
+  visit,
+  finishVisit,
+  twin,
+  onSave,
+  rebuild,
+  rename,
+  notify,
+  help,
+  ref,
+}: Props) {
   const [mode, setMode] = useState<Mode>("model")
   const [tool, setTool] = useState<Tool>("orbit")
   const [layers, setLayers] = useState<LayerState>({
@@ -1065,7 +1079,7 @@ export default function Viewer({ linkedView, twin, onSave, rebuild, rename, noti
           }}
         />
       )}
-      {walking && (
+      {(walking || (visit && ready && campus)) && (
         <Suspense
           fallback={
             <div role="status" className="walkStarting">
@@ -1075,9 +1089,14 @@ export default function Viewer({ linkedView, twin, onSave, rebuild, rename, noti
           }
         >
           <Walk
+            key={visit ? (visit.inside ? "room-" : "walk-") + visit.stop.key : "manual"}
+            visit={visit}
             twin={twin}
             source={() => world.current?.walkSource() ?? null}
-            close={() => setWalking(false)}
+            close={() => {
+              setWalking(false)
+              if (visit) finishVisit()
+            }}
             save={onSave}
           />
         </Suspense>
