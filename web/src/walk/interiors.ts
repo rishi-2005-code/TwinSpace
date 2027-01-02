@@ -1,4 +1,5 @@
 import * as T from "three"
+import { campusFor } from "../campuses"
 import type { Twin } from "../types"
 import type { Parts } from "./pieces"
 import { aperture, type Plan, type Position, type Suite } from "./plan"
@@ -116,6 +117,7 @@ export function interiors(
   optimize: (g: T.Group) => void = () => {},
 ) {
   const abort = new AbortController()
+  const campus = campusFor(twin)
   const foyer = p.group(root)
   const obstacles = [...plan.walls, ...gallery(p, foyer, plan, twin.name)]
   optimize(foyer)
@@ -156,7 +158,16 @@ export function interiors(
       else if (use === "Auditorium" || use === "Classroom") {
         teachingWall(p, back, width, s.room.name, use === "Auditorium")
       } else {
-        glazing(p, back, Math.min(width * 0.71, 6.8), 2.32)
+        const stop = campus?.stops.find((stop) => stop.key === s.room.id)
+        const outlook =
+          campus && stop?.room && !["Classroom", "Auditorium"].includes(stop.room.use)
+            ? {
+                url: "/samples/" + campus.id + "/window-" + stop.key + ".webp",
+                redraw,
+                signal: abort.signal,
+              }
+            : undefined
+        glazing(p, back, Math.min(width * 0.71, 6.8), 2.32, outlook)
         sunPatch(p, g, width, depth)
       }
       const n = Math.ceil(depth / 4)

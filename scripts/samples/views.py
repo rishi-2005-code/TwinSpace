@@ -15,6 +15,7 @@ from PIL import Image
 
 from .catalog import CAMPUSES, SCENES
 from .geometry import unit
+from .outlooks import outlooks
 
 
 class Renderer:
@@ -127,6 +128,7 @@ def main():
         # Match the app's world X/Z axes exactly, including non-square limits.
         info = json.loads((path / "geometry.json").read_text())
         scale = info["scale"]
+        outlooks(r, args.name, path, info)
         width, height = np.ptp(r.soup.reshape(-1, 3), axis=0)[[0, 2]] * scale
         r.render([0, 10, 1e-6], [0, 0, 0], round(width * 5), round(height * 5), ortho=10, ss=2).save(
             path / "plan.webp", quality=92
