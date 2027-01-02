@@ -1,3 +1,4 @@
+import { snapshot } from "../viewer/snapshot"
 import * as T from "three"
 import type { Twin } from "../types"
 import type { Plan } from "./plan"
@@ -47,7 +48,7 @@ export function session(o: Options) {
     last = 0,
     reportTime = 0,
     downsized = false
-  let snapshot: Navigation | null = null
+  let previous: Navigation | null = null
   const controller = new AbortController()
   const { signal } = controller
   document.addEventListener(
@@ -149,13 +150,13 @@ export function session(o: Options) {
         reportNow ||
         nav.blocked ||
         time - reportTime >= 83 ||
-        nav.id !== snapshot?.id ||
-        nav.eye !== snapshot?.eye ||
-        nav.guided !== snapshot?.guided ||
+        nav.id !== previous?.id ||
+        nav.eye !== previous?.eye ||
+        nav.guided !== previous?.guided ||
         !world.active
       ) {
         reportTime = time
-        snapshot = nav
+        previous = nav
         o.report(nav)
       }
     } catch (err) {
@@ -179,14 +180,10 @@ export function session(o: Options) {
       vertical = axis
       invalidate()
     },
-    capture: () =>
-      new Promise<Blob>((resolve, reject) => {
-        render(false)
-        canvas.toBlob(
-          (blob) => (blob ? resolve(blob) : reject(new Error("Could not capture this view."))),
-          "image/png",
-        )
-      }),
+    capture: async () => {
+      render(false)
+      return snapshot(canvas, o.twin, settings.realm === "rooms")
+    },
     dispose() {
       dead = true
       cancelAnimationFrame(loop)

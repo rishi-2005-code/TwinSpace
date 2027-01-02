@@ -1,3 +1,4 @@
+import { snapshot } from "./snapshot"
 import * as T from "three"
 import { OrbitControls } from "three/addons/controls/OrbitControls.js"
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
@@ -529,16 +530,7 @@ export class World {
 
   async snapshot() {
     this.draw()
-    const out = document.createElement("canvas")
-    out.width = this.canvas.width
-    out.height = this.canvas.height
-    const ctx = out.getContext("2d")!
-    ctx.fillStyle = "#f5f6fa"
-    ctx.fillRect(0, 0, out.width, out.height)
-    ctx.drawImage(this.canvas, 0, 0)
-    return new Promise<Blob>((resolve, reject) =>
-      out.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Snapshot failed."))), "image/png"),
-    )
+    return snapshot(this.canvas, this.twin)
   }
 
   dispose() {
