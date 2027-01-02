@@ -1,3 +1,4 @@
+import { campusFor, campusNote } from "../campuses"
 import type { Mark, Twin, Vec } from "../types"
 import { distance } from "../types"
 import { corners, polygon } from "./geometry"
@@ -80,6 +81,12 @@ type Props = Record<
   string | number | null | undefined | { type: "IFCLENGTHMEASURE" | "IFCAREAMEASURE"; value: number }
 >
 export async function ifc(twin: Twin, bytes: ArrayBuffer, issued = new Date()) {
+  const campus = campusFor(twin)
+  const description = campus
+    ? "TwinSpace illustrative campus study"
+    : twin.sample
+      ? "TwinSpace designed example"
+      : "TwinSpace photographic reference geometry"
   const scale = twin.studio.scale
   if (!scale || !twin.result)
     throw new Error("Calibrate this twin with a known length before exporting IFC.")
@@ -88,7 +95,7 @@ export async function ifc(twin: Twin, bytes: ArrayBuffer, issued = new Date()) {
   const id = (key: string) => guid(twin.id, key)
   const stamp = issued.toISOString().slice(0, 19)
   const data: BlobPart[] = [
-    "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('TwinSpace photographic reference geometry'),'2;1');\n",
+    "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((" + stepText(description) + "),'2;1');\n",
     "FILE_NAME('TwinSpace.ifc','" +
       stamp +
       "',('TwinSpace'),('TwinSpace'),'TwinSpace 2','TwinSpace','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n",
@@ -222,7 +229,13 @@ export async function ifc(twin: Twin, bytes: ArrayBuffer, issued = new Date()) {
   const mesh = entity(
     "IFCBUILDINGELEMENTPROXY(" +
       (await id("surface")) +
-      ",$,'Captured surface','Estimated geometry. Confirm dimensions on site.','Photographic reference'," +
+      ",$," +
+      stepText(campus ? "Illustrative campus" : twin.sample ? "Example surface" : "Captured surface") +
+      "," +
+      stepText(campus ? campusNote : "Estimated geometry. Confirm dimensions on site.") +
+      "," +
+      stepText(twin.sample ? "Illustration" : "Photographic reference") +
+      "," +
       placement(buildingLoc) +
       "," +
       body +
@@ -231,11 +244,13 @@ export async function ifc(twin: Twin, bytes: ArrayBuffer, issued = new Date()) {
   const contents = [mesh],
     tasks: string[] = []
   await properties(mesh, "surface", {
-    Source: twin.sample
-      ? "Designed sample"
-      : twin.result.mode === "depth"
-        ? "Single-view depth estimate"
-        : "Multi-view reconstruction",
+    Source: campus
+      ? "Public campus references"
+      : twin.sample
+        ? "Designed sample"
+        : twin.result.mode === "depth"
+          ? "Single-view depth estimate"
+          : "Multi-view reconstruction",
     Category: twin.category,
     Photos: twin.photos.length,
     Aligned: twin.result.registered,

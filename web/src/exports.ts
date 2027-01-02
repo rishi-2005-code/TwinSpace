@@ -1,3 +1,4 @@
+import { campusFor, campusNote } from "./campuses"
 import { metadata } from "./metadata"
 export { metadata } from "./metadata"
 import { api } from "./api"
@@ -37,7 +38,14 @@ export function plyExport(bytes: ArrayBuffer, p: Twin) {
       for (let c = 0; c < 12; c += 4) data.setFloat32(i + c, data.getFloat32(i + c, true) * scale, true)
     }
   }
-  return new Blob([bytes], { type: "application/octet-stream" })
+  const parts: BlobPart[] = [bytes]
+  if (campusFor(p)) {
+    // PLY requires the magic and format to come first. Insert the comment
+    // after scaling so the binary vertex records stay byte-aligned.
+    const title = header.indexOf("\n", header.indexOf("\n") + 1) + 1
+    parts.splice(0, 1, bytes.slice(0, title), "comment " + campusNote + "\n", bytes.slice(title))
+  }
+  return new Blob(parts, { type: "application/octet-stream" })
 }
 
 async function exportBIM(twin: Twin, bytes: ArrayBuffer) {
