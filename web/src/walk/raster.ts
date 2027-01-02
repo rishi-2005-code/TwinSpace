@@ -89,12 +89,8 @@ export class Raster {
     this.depth.fill(0)
     const bg = scene.background instanceof T.Color ? scene.background.getHex() : 0xc8dceb
     const out = this.frame.data
-    for (let i = 0; i < out.length; i += 4) {
-      out[i] = bg >> 16
-      out[i + 1] = (bg >> 8) & 255
-      out[i + 2] = bg & 255
-      out[i + 3] = 255
-    }
+    const rgba = new Uint8ClampedArray([bg >> 16, (bg >> 8) & 255, bg & 255, 255])
+    new Uint32Array(out.buffer, out.byteOffset, out.length / 4).fill(new Uint32Array(rgba.buffer)[0])
     const clear: T.Mesh[] = [],
       solid: T.Mesh[] = []
     scene.traverseVisible((o) => {
@@ -170,6 +166,15 @@ export class Raster {
       const i = (indices ? indices[k] : k) * stride,
         j = (indices ? indices[k + 1] : k + 1) * stride,
         t = (indices ? indices[k + 2] : k + 2) * stride
+      // Reject triangles in homogeneous screen space, including near-plane
+      // crossings outside the viewport, before projection or clipping.
+      if (
+        (a[i] < 0 && a[j] < 0 && a[t] < 0) ||
+        (a[i + 1] < 0 && a[j + 1] < 0 && a[t + 1] < 0) ||
+        (a[i] > 2 * w * a[i + 2] && a[j] > 2 * w * a[j + 2] && a[t] > 2 * w * a[t + 2]) ||
+        (a[i + 1] > 2 * h * a[i + 2] && a[j + 1] > 2 * h * a[j + 2] && a[t + 1] > 2 * h * a[t + 2])
+      )
+        continue
       const front = Number(a[i + 2] >= near) + Number(a[j + 2] >= near) + Number(a[t + 2] >= near)
       if (front === 3) this.triangle(a, i, j, t, surface)
       else if (front) this.clip(a, i, j, t, near, surface)
@@ -224,10 +229,35 @@ export class Raster {
       dv = (y2 - y0) / det,
       ev = (x0 - x2) / det
     const map = surface.map
+    const dw = -du - dv
+    const large = R - L > 24
+    const flat =
+      a[i + 5] === a[j + 5] &&
+      a[i + 5] === a[k + 5] &&
+      a[i + 6] === a[j + 6] &&
+      a[i + 6] === a[k + 6] &&
+      a[i + 7] === a[j + 7] &&
+      a[i + 7] === a[k + 7]
     for (let y = top; y <= bottom; y++) {
       let u = du * (L - x2) + eu * (y - y2),
         v = dv * (L - x2) + ev * (y - y2)
-      for (let x = L; x <= R; x++, u += du, v += dv) {
+      let start = L,
+        end = R
+      if (large) {
+        // Bound each scanline by the three barycentric half-planes. Keep a
+        // pixel of slack for shared edges and use the exact inside test below.
+        const t = 1 - u - v
+        if (du > 0) start = Math.max(start, L - (u + 1e-6) / du)
+        if (dv > 0) start = Math.max(start, L - (v + 1e-6) / dv)
+        if (dw > 0) start = Math.max(start, L - (t + 1e-6) / dw)
+        if (du < 0) end = Math.min(end, L - (u + 1e-6) / du + 1)
+        if (dv < 0) end = Math.min(end, L - (v + 1e-6) / dv + 1)
+        if (dw < 0) end = Math.min(end, L - (t + 1e-6) / dw + 1)
+        start = Math.floor(start)
+        u += du * (start - L)
+        v += dv * (start - L)
+      }
+      for (let x = start; x <= end; x++, u += du, v += dv) {
         const t = 1 - u - v
         if (u < -0.000001 || v < -0.000001 || t < -0.000001) continue
         const q = u * d0,
@@ -237,9 +267,9 @@ export class Raster {
           index = y * W + x
         if (z[index] >= depth) continue
         const m = 1 / depth
-        let red = (q * a[i + 5] + r * a[j + 5] + s * a[k + 5]) * m
-        let green = (q * a[i + 6] + r * a[j + 6] + s * a[k + 6]) * m
-        let blue = (q * a[i + 7] + r * a[j + 7] + s * a[k + 7]) * m
+        let red = flat ? a[i + 5] : (q * a[i + 5] + r * a[j + 5] + s * a[k + 5]) * m
+        let green = flat ? a[i + 6] : (q * a[i + 6] + r * a[j + 6] + s * a[k + 6]) * m
+        let blue = flat ? a[i + 7] : (q * a[i + 7] + r * a[j + 7] + s * a[k + 7]) * m
         let opacity = surface.opacity
         if (map) {
           let a1 = (q * a[i + 3] + r * a[j + 3] + s * a[k + 3]) * m
@@ -259,6 +289,12 @@ export class Raster {
         if (opacity <= 0) continue
         if (surface.write) z[index] = depth
         const at = index * 4
+        if (opacity === 1) {
+          output[at] = red
+          output[at + 1] = green
+          output[at + 2] = blue
+          continue
+        }
         output[at] = output[at] * (1 - opacity) + red * opacity
         output[at + 1] = output[at + 1] * (1 - opacity) + green * opacity
         output[at + 2] = output[at + 2] * (1 - opacity) + blue * opacity
