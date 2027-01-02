@@ -36,8 +36,13 @@ function compare(a: Order, b: Order) {
 
 // Derive a single queue from live pins, work and observations. A completed
 // inspection stays visible as a finding until it has an actual corrective ticket.
-export function siteStations(twin: Twin, sensors: Sensors, issue = false, now = Date.now()): Station[] {
-  const today = isoDay(new Date(now))
+export function siteStations(
+  twin: Twin,
+  sensors: Sensors,
+  issue = false,
+  now = Date.now(),
+  today = isoDay(new Date(now)),
+): Station[] {
   const list: Station[] = []
   for (const pin of twin.studio.marks) {
     if (pin.kind !== "pin" || !(pin.asset || pin.state === "sensor" || pin.state === "check")) continue
