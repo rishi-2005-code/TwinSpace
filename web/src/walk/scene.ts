@@ -1,5 +1,5 @@
 import * as T from "three"
-import type { Pose, Twin } from "../types"
+import type { Pose, Twin, Vec } from "../types"
 import { Parts } from "./pieces"
 import { cameraRig } from "./camera"
 import { character, type Uniform } from "./character"
@@ -30,7 +30,7 @@ export type Navigation = {
   blocked: boolean
   eye: boolean
 }
-export type Location = { room: string | null } | { pose: Pose } | { outside: true }
+export type Location = { pin: Vec } | { room: string | null } | { pose: Pose } | { outside: true }
 
 type Actor = ReturnType<typeof character>
 type Rooms = ReturnType<typeof interiors>
@@ -124,7 +124,11 @@ export class WalkScene {
       this.enter("scan")
       const m = this.survey!.measure
       this.positions.scan =
-        "pose" in target ? m.location(target.pose) : { ...m.outside, vx: 0, vz: 0, pace: 0 }
+        "pin" in target
+          ? this.survey!.inspect(target.pin)
+          : "pose" in target
+            ? m.location(target.pose)
+            : { ...m.outside, vx: 0, vz: 0, pace: 0 }
     }
     this.snap = true
     this.dirty()

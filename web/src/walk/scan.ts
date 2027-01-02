@@ -34,6 +34,44 @@ export function metrics(twin: Twin) {
   return { point, scale, size, span, min, max, limit, outside, location }
 }
 
+// Try an outward view first, then alternate sides and heights. A ray from the
+// eye catches intervening walls even when the pin lies just inside a surface.
+// This is a virtual viewpoint, never a claim about physical access.
+export function inspectionEye(
+  pin: Vec,
+  measure: ReturnType<typeof metrics>,
+  hit: ReturnType<typeof contact>["hit"],
+  depth = false,
+) {
+  const target = measure.point(pin)
+  const center = measure.min.clone().lerp(measure.max, 0.5)
+  const start = depth ? 0 : Math.atan2(target.x - center.x, target.z - center.z)
+  const radius = clamp(measure.span * 0.125, 0.6, 8)
+  const delta = new T.Vector3(),
+    eye = new T.Vector3()
+  let best: ReturnType<typeof spawn> | undefined,
+    score = -1
+  for (const distance of [radius, radius * 0.52, radius * 0.24]) {
+    for (const elevation of depth ? [0.06, 0.32, 0.76] : [0.44, 0.8, 0.13, 1.19, -0.26]) {
+      for (const turn of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6]) {
+        const yaw = start + (turn * Math.PI) / 6,
+          flat = Math.cos(elevation)
+        delta.set(-flat * Math.sin(yaw), -Math.sin(elevation), -flat * Math.cos(yaw))
+        eye.copy(target).addScaledVector(delta, -distance)
+        if (eye.y < 0.1 || Math.max(Math.abs(eye.x), Math.abs(eye.z), eye.y) > measure.limit) continue
+        const first = hit(eye, delta, distance)
+        const clear = first ? first.distance / distance : 1
+        if (clear > score) {
+          best = spawn({ x: eye.x, y: eye.y - 1.62, z: eye.z, yaw, pitch: -elevation })
+          score = clear
+          if (clear > 0.989) return best
+        }
+      }
+    }
+  }
+  return best ?? { ...measure.outside }
+}
+
 export function scan(p: Parts, group: T.Group, source: T.Group, twin: Twin) {
   const measure = metrics(twin)
   const { scale, span, min, max, size, limit } = measure
@@ -93,5 +131,11 @@ export function scan(p: Parts, group: T.Group, source: T.Group, twin: Twin) {
         y: clamp(hit.y, freely ? -span : -0.01, limit),
       }
     }
-  return { measure, move, hit: contacts.hit, dispose: contacts.dispose }
+  return {
+    measure,
+    move,
+    inspect: (pin: Vec) => inspectionEye(pin, measure, contacts.hit, twin.result?.mode === "depth"),
+    hit: contacts.hit,
+    dispose: contacts.dispose,
+  }
 }
