@@ -129,3 +129,29 @@
 .registerReview footer {
   flex-wrap: wrap;
 }
+.readingImport h4 {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.readingImport .trimWarning {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  background: #fff4ea;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #913712;
+  margin-top: 12px;
+}
+.readingImport .trimWarning input {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 2px;
+  accent-color: var(--violet);
+}
+.readingImport code {
+  overflow-wrap: anywhere;
+}

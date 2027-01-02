@@ -1007,6 +1007,7 @@ export default function Viewer({ linkedView, twin, onSave, rebuild, rename, noti
       )}
       {ops && (
         <Operations
+          refresh={sensorRefresh}
           initial={typeof ops === "object" ? ops : undefined}
           sensorIssue={sensorIssue}
           twin={twin}

@@ -1,3 +1,4 @@
+import { ReadingImport } from "./ReadingImport"
 import { useState } from "react"
 import {
   Activity,
@@ -65,6 +66,7 @@ interface Props {
   initial?: Target
   twin: Twin
   sensors: Sensors
+  refresh: () => Promise<void>
   sensorIssue: boolean
   save: (studio: Studio) => Promise<void>
   notify: (msg: string) => void
@@ -155,6 +157,7 @@ export function Operations(props: Props) {
       ? (summary(twin, sensors).orders.find(({ order }) => order.id === props.initial?.orderId) ?? null)
       : null,
   )
+  const [loadingReadings, setLoadingReadings] = useState(false)
   const [importing, setImporting] = useState(!!props.resume)
   const [busy, setBusy] = useState(false)
   const readOnly = twin.role === "viewer"
@@ -293,7 +296,20 @@ export function Operations(props: Props) {
           automatically.
         </p>
       )}
-      {importing && !readOnly ? (
+      {loadingReadings && !readOnly ? (
+        <ReadingImport
+          twin={twin}
+          busy={busy}
+          lock={setBusy}
+          back={() => setLoadingReadings(false)}
+          done={(message) => {
+            setLoadingReadings(false)
+            show("sensors")
+            notify(message)
+            void props.refresh().catch((e) => notify(niceError(e)))
+          }}
+        />
+      ) : importing && !readOnly ? (
         <RegisterImport
           resume={props.resume}
           locate={props.locateImport}
@@ -565,6 +581,12 @@ export function Operations(props: Props) {
                   <option value="">All sensors</option>
                   <option value="alert">Alerts only</option>
                 </select>
+                {!readOnly && !!devices.length && (
+                  <button className="secondary" onClick={() => setLoadingReadings(true)}>
+                    <Upload />
+                    Import readings
+                  </button>
+                )}
                 {link("history", "Readings CSV")}
               </div>
               {!devices.length ? (
