@@ -981,3 +981,50 @@ test("missing data, stale readings and empty non-equipment pins cannot imply hea
   assert.equal(normal[0].status, "clear")
   assert.equal(siteStations(plants[1], {}).length, 0)
 })
+test("model plan and scan positions share every factory target, with a clear first-person sightline", async () => {
+  const { readFile } = await import("node:fs/promises")
+  const { siteMap, drawSiteMap } = await import("../src/viewer/siteMap.ts")
+  const { inspectionEye, metrics } = await import("../src/walk/scan.ts")
+  const { contact } = await import("../src/walk/contact.ts")
+  const T = await import("three")
+  const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js")
+  const { createCanvas, loadImage } = await import("@napi-rs/canvas")
+  const originalBitmap = globalThis.createImageBitmap,
+    originalSelf = globalThis.self
+  globalThis.self = globalThis
+  globalThis.createImageBitmap = async (b) => loadImage(new Uint8Array(await b.arrayBuffer()))
+  try {
+    const buffer = await readFile(new URL("../public/samples/foundry/model.glb", import.meta.url))
+    const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(buffer).buffer, "")
+    const view = siteMap(factory)
+    assert.equal(view.name, "Top view")
+    const canvas = createCanvas(1, 1)
+    drawSiteMap(canvas, scene, view, createCanvas)
+    const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data
+    assert(pixels.filter((p, i) => i % 4 === 0 && p < 220).length > canvas.width * canvas.height * 0.35)
+    const measure = metrics(factory)
+    const src = scene.clone(true)
+    src.scale.setScalar(measure.scale)
+    src.position.y = -factory.result.bounds[0][1] * measure.scale
+    const mesh = contact(src)
+    for (const { pin, tag } of siteStations(factory, illustrations())) {
+      const { left, top, inside } = view.project(pin.a)
+      assert(inside && left > 5 && left < 95 && top > 5 && top < 95)
+      const goal = measure.point(pin.a)
+      const pos = inspectionEye(pin.a, measure, mesh.hit)
+      const eye = new T.Vector3(pos.x, pos.y + 1.62, pos.z)
+      const dir = new T.Vector3(0, 0, -1).applyEuler(new T.Euler(pos.pitch, pos.yaw, 0, "YXZ"))
+      const ray = mesh.hit(eye, dir, 100)
+      assert(ray && ray.point.distanceTo(goal) < 0.01, tag + " must be visible on the surface")
+    }
+    mesh.dispose()
+    const depth = siteMap({ ...model, result: { ...model.result, mode: "depth" } })
+    assert.equal(depth.name, "Front elevation")
+    assert(depth.project([0, 1, 0]).top < depth.project([0, -1, 0]).top)
+    const viewFrom = inspectionEye([0, 0, 0], metrics(model), () => null, true)
+    assert(viewFrom.z > 0 && viewFrom.yaw === 0)
+  } finally {
+    globalThis.createImageBitmap = originalBitmap
+    globalThis.self = originalSelf
+  }
+})
