@@ -13,7 +13,7 @@ from embreex.mesh_construction import TriangleMesh
 from embreex.rtcore_scene import EmbreeScene
 from PIL import Image
 
-from .catalog import SCENES
+from .catalog import CAMPUSES, SCENES
 from .geometry import unit
 
 
@@ -123,6 +123,14 @@ def main():
     r.render([11.0, 7.2, 16.0], [0, -0.53, 0], 580, 440, ortho=14.7, ss=2).save(
         path / "mini.webp", quality=90
     )
+    if args.name in CAMPUSES:
+        # Match the app's world X/Z axes exactly, including non-square limits.
+        info = json.loads((path / "geometry.json").read_text())
+        scale = info["scale"]
+        width, height = np.ptp(r.soup.reshape(-1, 3), axis=0)[[0, 2]] * scale
+        r.render([0, 10, 1e-6], [0, 0, 0], round(width * 5), round(height * 5), ortho=10, ss=2).save(
+            path / "plan.webp", quality=92
+        )
     if args.practice:
         target = path / "practice"
         target.mkdir(exist_ok=True)
