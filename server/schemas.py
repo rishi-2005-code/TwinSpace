@@ -362,3 +362,35 @@ class Reading(Data):
 class DeviceReading(Reading):
     eventId: Id | None = None
     observedAt: int | None = Field(default=None, strict=True, ge=0, le=8640000000000000)
+
+
+class ImportedObservation(Data):
+    time: int = Field(strict=True, ge=1, le=8640000000000000)
+    value: float = Field(strict=True, ge=-1e12, le=1e12, allow_inf_nan=False)
+
+
+class ImportedSeries(Data):
+    pin: Id
+    unit: str = Field(max_length=16)
+    previous: int | None = Field(strict=True, ge=0, le=8640000000000000)
+    samples: list[ImportedObservation] = Field(min_length=1, max_length=1000)
+
+
+class ReadingBatch(Data):
+    revision: int = Field(strict=True, ge=0)
+    retire: int = Field(strict=True, ge=0, le=1000)
+    series: list[ImportedSeries] = Field(min_length=1, max_length=250)
+
+    @model_validator(mode="after")
+    def validate_series(self):
+        if len({s.pin for s in self.series}) != len(self.series):
+            raise ValueError("Repeated sensor identifier")
+        if sum(len(s.samples) for s in self.series) > 1000:
+            raise ValueError("An import accepts at most 1,000 observations")
+        for s in self.series:
+            last = s.previous or 0
+            for item in s.samples:
+                if item.time <= last:
+                    raise ValueError("Observation times must be strictly increasing")
+                last = item.time
+        return self

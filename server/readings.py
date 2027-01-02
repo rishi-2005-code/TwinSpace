@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from .accounts import user
 from .collaboration import accessible, activity
 from .projects import owned
-from .schemas import DeviceReading, Reading
+from .schemas import DeviceReading, Reading, ReadingBatch
 from .store import connect, digest, now
 
 router = APIRouter(prefix="/api")
@@ -20,6 +20,14 @@ def require_sensor(row, pin):
         m["id"] == pin and m.get("state") == "sensor" for m in json.loads(row["studio"])["marks"]
     ):
         raise HTTPException(404, "Sensor pin not found.")
+
+
+def trim_history(db, pid, pin):
+    db.execute(
+        """DELETE FROM readings WHERE project=? AND pin=? AND id<=(
+               SELECT id FROM readings WHERE project=? AND pin=? ORDER BY id DESC LIMIT 1 OFFSET 1000)""",
+        (pid, pin, pid, pin),
+    )
 
 
 def add(db, pid, pin, value, source="manual", event=None, observed=None):
@@ -39,12 +47,62 @@ def add(db, pid, pin, value, source="manual", event=None, observed=None):
         "INSERT INTO readings(project,pin,time,value,source,event,observed) VALUES (?,?,?,?,?,?,?)",
         (pid, pin, stamp, value, source, event, observed),
     )
-    db.execute(
-        """DELETE FROM readings WHERE project=? AND pin=? AND id<=(
-               SELECT id FROM readings WHERE project=? AND pin=? ORDER BY id DESC LIMIT 1 OFFSET 1000)""",
-        (pid, pin, pid, pin),
-    )
+    trim_history(db, pid, pin)
     return {"time": measured, "value": value, "received": stamp}
+
+
+@router.post("/projects/{pid}/sensors/import", status_code=201)
+def import_observations(pid: str, batch: ReadingBatch, owner: str = Depends(user)):
+    """Append a reviewed historian export without mixing it with a concurrent feed."""
+    with connect(write=True) as db:
+        row = accessible(db, owner, pid, "editor")
+        if row["status"] != "ready" or row["revision"] != batch.revision:
+            raise HTTPException(409, "The twin changed. Reopen the project and review the file again.")
+        sensors = {
+            m["id"]: m
+            for m in json.loads(row["studio"])["marks"]
+            if m["kind"] == "pin" and m["state"] == "sensor"
+        }
+        received = now()
+        retire = 0
+        count = 0
+        for series in batch.series:
+            pin = sensors.get(series.pin)
+            if not pin or pin.get("unit", "") != series.unit:
+                raise HTTPException(422, "Check every sensor and unit against the current project.")
+            if series.samples[-1].time > received:
+                raise HTTPException(422, "An observation is in the future. Check the timezone.")
+            previous = db.execute(
+                """SELECT COALESCE(observed,time) FROM readings WHERE project=? AND pin=?
+                ORDER BY id DESC LIMIT 1""",
+                (pid, series.pin),
+            ).fetchone()
+            if series.previous != (previous[0] if previous else None):
+                raise HTTPException(
+                    409, "New readings arrived. Review the file again before importing."
+                )
+            stored = db.execute(
+                "SELECT count(*) FROM readings WHERE project=? AND pin=?", (pid, series.pin)
+            ).fetchone()[0]
+            retire += max(0, stored + len(series.samples) - 1000)
+            count += len(series.samples)
+        if retire != batch.retire:
+            raise HTTPException(409, "The retention count changed. Review the file again.")
+        for series in batch.series:
+            db.executemany(
+                """INSERT INTO readings(project,pin,time,value,source,observed)
+                   VALUES (?,?,?,?,'import',?)""",
+                ((pid, series.pin, received, item.value, item.time) for item in series.samples),
+            )
+            trim_history(db, pid, series.pin)
+        activity(
+            db,
+            pid,
+            owner,
+            "reading",
+            f"Imported {count} observations across {len(batch.series)} sensors. Retired {retire} oldest readings.",
+        )
+        return {"imported": count, "retired": retire, "received": received}
 
 
 @router.post("/projects/{pid}/sensors/{pin}/key")
