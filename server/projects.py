@@ -221,8 +221,17 @@ async def delete_project(pid: str, request: Request, owner: str = Depends(user))
         await run_in_threadpool(shutil.rmtree, project_folder(pid), ignore_errors=True)
 
 
-@router.post("/{pid}/{action}")
-async def control(pid: str, action: str, request: Request, owner: str = Depends(user)):
+@router.post("/{pid}/cancel")
+async def cancel(pid: str, request: Request, owner: str = Depends(user)):
+    return control(pid, "cancel", request, owner)
+
+
+@router.post("/{pid}/retry")
+async def retry(pid: str, request: Request, owner: str = Depends(user)):
+    return control(pid, "retry", request, owner)
+
+
+def control(pid: str, action: str, request: Request, owner: str):
     with connect(write=True) as db:
         row = owned(db, owner, pid)
         if action == "cancel" and row["status"] in ("queued", "processing"):
