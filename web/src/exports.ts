@@ -1,3 +1,4 @@
+import type { Shift } from "./operations/shifts"
 import { metadata } from "./metadata"
 export { metadata } from "./metadata"
 import { api } from "./api"
@@ -59,7 +60,20 @@ export async function exportProject(p: Twin, kind: ExportKind, snapshot: () => P
   let blob: Blob
   if (kind === "twinspace") {
     const { createArchive } = await import("./backup/format")
-    blob = await createArchive(p, await api.sensors(p.id, true))
+    const first = await api.shifts(p.id)
+    const entries: Shift[] = [...first.items]
+    const changed = "Shifts changed while exporting. Refresh and retry."
+    let cursor = first.before
+    while (cursor !== null) {
+      const page = await api.shifts(p.id, cursor)
+      if (page.version !== first.version || (page.before !== null && page.before >= cursor))
+        throw new Error(changed)
+      entries.push(...page.items)
+      cursor = page.before
+    }
+    if (entries.length !== first.total) throw new Error(changed)
+    blob = await createArchive(p, await api.sensors(p.id, true), entries)
+    if ((await api.shifts(p.id)).version !== first.version) throw new Error(changed)
     const current = await api.get(p.id)
     if (current.revision !== p.revision)
       throw new Error("This twin changed while exporting. Reopen it and retry.")

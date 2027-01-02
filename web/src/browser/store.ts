@@ -409,7 +409,7 @@ export async function upload(
 // Finish all parsing and decoding before the single database transaction.
 export async function restore(file: File): Promise<Twin> {
   const { readArchive } = await import("../backup/format")
-  const { project, sensors, glb, ply, photos } = await readArchive(file)
+  const { project, sensors, shifts: entries, glb, ply, photos } = await readArchive(file)
   const images: PhotoData[] = []
   for (const [i, full] of photos.entries()) {
     const image = await prepare(
@@ -435,11 +435,12 @@ export async function restore(file: File): Promise<Twin> {
   }
   const files = { images, glb, ply }
   try {
-    const tx = (await db).transaction(["projects", "files", "readings"], "readwrite")
+    const tx = (await db).transaction(["projects", "files", "readings", "shifts"], "readwrite")
     await Promise.all([
       tx.objectStore("projects").add(twin),
       tx.objectStore("files").add(files, twin.id),
       tx.objectStore("readings").add(sensors, twin.id),
+      ...entries.map((value) => tx.objectStore("shifts").add(ledgerRow(twin.id, value))),
       tx.done,
     ])
   } catch (error) {

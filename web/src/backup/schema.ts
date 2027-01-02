@@ -1,3 +1,12 @@
+import {
+  type Shift,
+  type Production,
+  losses,
+  noLosses,
+  shiftError,
+  lineKey,
+  overlaps,
+} from "../operations/shifts"
 import { furnishings, validateRooms, type Room } from "../walk/rooms"
 import { jpegSize } from "./jpeg"
 import {
@@ -328,4 +337,109 @@ export function histories(raw: unknown, studio: Studio): Sensors {
     sensors[pin.id] = { connected: false, history }
   }
   return sensors
+}
+
+function production(raw: unknown): Production | null {
+  if (raw === null) return null
+  const values = dict(raw),
+    stops = dict(values.losses),
+    minutes = { ...noLosses }
+  for (const cause of losses) minutes[cause] = int(stops[cause], 1440)
+  return {
+    planned: int(values.planned, 1440, 1),
+    cycle: num(values.cycle, Number.MIN_VALUE, 86400),
+    total: int(values.total, 100000000),
+    rejected: int(values.rejected, 100000000),
+    losses: minutes,
+  }
+}
+function handover(raw: unknown): Shift {
+  const row = dict(raw),
+    source = dict(row.input),
+    snapshot = dict(row.snapshot),
+    receipt = row.receipt === null ? null : dict(row.receipt)
+  const stamp = int(row.time, 253402300799999)
+  const input = {
+    id: id(source.id),
+    revision: int(source.revision),
+    start: time(source.start),
+    end: time(source.end),
+    utcOffset: int(source.utcOffset, 840, -720),
+    line: str(source.line, 80, true),
+    fromTeam: str(source.fromTeam, 80, true),
+    toTeam: str(source.toTeam, 80, true),
+    notes: str(source.notes, 1600, true),
+    production: production(source.production),
+  }
+  check(!shiftError(input, stamp))
+  const stations = int(snapshot.stations, 250),
+    open = int(snapshot.open, 500),
+    flagged = int(snapshot.flagged, stations)
+  const items = list(snapshot.items, 24).map((item) => {
+    const r = dict(item),
+      reading = r.reading === null ? null : dict(r.reading)
+    const due = str(r.due, 10)
+    check(!due || (/^\d{4}-\d\d-\d\d$/.test(due) && !due.startsWith("0000") && addDays(due, 0) === due))
+    return {
+      pin: id(r.pin),
+      tag: str(r.tag, 80, true),
+      label: str(r.label, 80, true),
+      zone: str(r.zone),
+      urgent: flag(r.urgent),
+      reasons: list(r.reasons, 12, 1).map((reason) => str(reason, 80, true)),
+      reading: reading
+        ? { time: time(reading.time), value: num(reading.value), unit: str(reading.unit, 16) }
+        : null,
+      task: str(r.task),
+      due,
+      assignee: str(r.assignee),
+    }
+  })
+  check(
+    items.length === Math.min(24, flagged) &&
+      new Set(items.map((item) => item.pin)).size === items.length,
+  )
+  return {
+    sequence: int(row.sequence, Number.MAX_SAFE_INTEGER, 1),
+    time: stamp,
+    actor: str(row.actor, 80, true),
+    input,
+    snapshot: {
+      stations,
+      open,
+      overdue: int(snapshot.overdue, open),
+      findings: int(snapshot.findings, 500),
+      alarms: int(snapshot.alarms, flagged),
+      gaps: int(snapshot.gaps, flagged),
+      flagged,
+      items,
+    },
+    receipt: receipt
+      ? {
+          name: str(receipt.name, 80, true),
+          actor: str(receipt.actor, 80, true),
+          time: int(receipt.time, 253402300799999, stamp),
+        }
+      : null,
+  }
+}
+export function shiftHistory(raw: unknown): Shift[] {
+  if (raw === undefined) return []
+  const items = list(raw, 50000)
+    .map(handover)
+    .sort((a, b) => b.sequence - a.sequence)
+  const ids = new Set<string>(),
+    lines = new Map<string, Shift[]>()
+  for (const [i, row] of items.entries()) {
+    check(!ids.has(row.input.id) && row.sequence === items.length - i)
+    ids.add(row.input.id)
+    const line = lineKey(row.input.line)
+    if (!lines.has(line)) lines.set(line, [])
+    lines.get(line)!.push(row)
+  }
+  for (const group of lines.values()) {
+    group.sort((a, b) => a.input.start - b.input.start)
+    for (let i = 1; i < group.length; i++) check(!overlaps(group[i - 1].input, group[i].input))
+  }
+  return items
 }

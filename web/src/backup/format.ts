@@ -1,5 +1,6 @@
+import type { Shift } from "../operations/shifts"
 import { asset, picture, type Twin, type Sensors } from "../types"
-import { check, histories, projectData } from "./schema"
+import { check, histories, projectData, shiftHistory } from "./schema"
 import { jpegSize, verifyGLB, verifyPLY } from "./geometry"
 
 // TWINSP01 | uint32 LE manifest length | 32 bytes SHA-256(manifest) |
@@ -18,12 +19,13 @@ async function digest(blob: Blob) {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()))
 }
 const hex = (bytes: Uint8Array) => Array.from(bytes, (v) => v.toString(16).padStart(2, "0")).join("")
-export async function createArchive(twin: Twin, readings: Sensors) {
+export async function createArchive(twin: Twin, readings: Sensors, entries: Shift[] = []) {
   check(
     !twin.sample && (!twin.role || twin.role === "owner") && twin.status === "ready",
     "Only the owner of a completed twin can create a backup.",
   )
   const project = projectData(twin)
+  const shifts = shiftHistory(entries)
   const sensors = histories(readings, project.studio)
   const urls = [
     asset(twin, "model.glb"),
@@ -43,7 +45,7 @@ export async function createArchive(twin: Twin, readings: Sensors) {
     files.push(blob)
     parts.push({ size: blob.size, sha256: hex(await digest(blob)) })
   }
-  const manifest = new Blob([JSON.stringify({ project, sensors, parts })])
+  const manifest = new Blob([JSON.stringify({ project, sensors, shifts, parts })])
   check(manifest.size <= maxJSON && total + manifest.size <= maxArchive, tooBig)
   const header = new Uint8Array(headerSize)
   header.set(new TextEncoder().encode(signature))
@@ -64,6 +66,7 @@ export async function readArchive(file: Blob) {
   const data = JSON.parse(await manifest.text())
   const project = projectData(data?.project)
   const sensors = histories(data.sensors, project.studio)
+  const shifts = shiftHistory(data.shifts)
   const parts = data.parts
   check(Array.isArray(parts) && parts.length === project.photos.length + 2, invalid)
   const files: Blob[] = []
@@ -91,5 +94,5 @@ export async function readArchive(file: Blob) {
     const { width, height } = jpegSize(new Uint8Array(await photo.arrayBuffer()))
     check(width === project.photos[i].width && height === project.photos[i].height, invalid)
   }
-  return { project, sensors, glb, ply, photos }
+  return { project, sensors, shifts, glb, ply, photos }
 }
