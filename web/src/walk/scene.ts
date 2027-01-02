@@ -176,8 +176,18 @@ export class WalkScene {
     for (const other of this.actors.values()) other.root.visible = other === actor
     return actor
   }
-  advance(settings: Settings, manual: Input, dt: number, looking: boolean) {
+  advance(settings: Settings, manual: Input, elapsed: number, looking: boolean) {
     this.enter(settings.realm)
+    // A long software-rendered frame still represents walking time. Re-evaluate
+    // a route on each short step so the visitor can't skip a turn or a door.
+    const duration = Math.max(0, Math.min(0.3, elapsed))
+    const steps = Math.max(1, Math.ceil(duration / 0.05))
+    const dt = duration / steps
+    let state = this.update(settings, manual, dt, looking)
+    for (let i = 1; i < steps && !state.blocked; i++) state = this.update(settings, manual, dt, looking)
+    return state
+  }
+  private update(settings: Settings, manual: Input, dt: number, looking: boolean) {
     const body = this.body
     const indoor = this.mode === "rooms"
     const free = !indoor && settings.free

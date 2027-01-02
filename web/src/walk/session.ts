@@ -50,6 +50,13 @@ export function session(o: Options) {
   let snapshot: Navigation | null = null
   const controller = new AbortController()
   const { signal } = controller
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      last = 0
+    },
+    { signal },
+  )
   const input = controls(
     canvas,
     stick,
@@ -113,7 +120,7 @@ export function session(o: Options) {
   function tick(time: number) {
     if (dead) return
     loop = requestAnimationFrame(tick)
-    const dt = last ? Math.max(0.001, Math.min(0.1, (time - last) / 1000)) : 1 / 60
+    const dt = last ? Math.max(0.001, (time - last) / 1000) : 1 / 60
     last = time
     if (!width || !height || document.hidden || (paused && !dirty)) return
     const command = paused ? idle() : input.read()
@@ -162,6 +169,7 @@ export function session(o: Options) {
       if (paused !== suspend || settings.realm !== next.realm) {
         input.clear()
         vertical = 0
+        last = 0
       }
       paused = suspend
       settings = next

@@ -528,6 +528,19 @@ test("the same walk session resumes independent scan and floor plan positions af
   session.jump({ pose: { position: [0, 0, 1.8], direction: [0, 0, -1] } })
   assert(frame({ realm: "scan", camera: "first", free: true }).eye)
   assert(Math.abs(session.camera.position.y - 2) < 1e-6)
+  const measureFrame = (elapsed, count) => {
+    session.jump({ outside: true })
+    const motion = { ...idle(), forward: 1 }
+    const s = { ...setup, realm: "scan", free: true }
+    const initial = session.advance(s, idle(), 0, false).z
+    let last = initial
+    for (let i = 0; i < count; i++) last = session.advance(s, motion, elapsed, false).z
+    return initial - last
+  }
+  const normal = measureFrame(0.05, 6)
+  assert(normal > 0.4)
+  assert(Math.abs(measureFrame(0.3, 1) - normal) < 1e-5)
+  assert(Math.abs(measureFrame(5, 1) - normal) < 1e-5)
   session.dispose()
   building.geometry.dispose()
   building.material.dispose()
