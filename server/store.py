@@ -117,6 +117,19 @@ def initialize():
             summary TEXT NOT NULL
           );
           CREATE INDEX IF NOT EXISTS project_activity ON activity(project,id DESC);
+          CREATE TABLE IF NOT EXISTS shifts (
+            project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            sequence INTEGER NOT NULL,
+            shift TEXT NOT NULL,
+            line TEXT NOT NULL,
+            start INTEGER NOT NULL,
+            end INTEGER NOT NULL,
+            payload TEXT NOT NULL,
+            receipt TEXT,
+            PRIMARY KEY(project,sequence),
+            UNIQUE(project,shift)
+          );
+          CREATE INDEX IF NOT EXISTS shift_times ON shifts(project,line,end,start);
           CREATE TABLE IF NOT EXISTS ingests (
             project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
             pin TEXT NOT NULL,
