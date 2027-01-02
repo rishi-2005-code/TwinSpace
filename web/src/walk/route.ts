@@ -1,33 +1,47 @@
 import { lobby, inside, type Box, type Plan, type Position } from "./plan"
 import { clamp, idle, type Body } from "./motion"
 
-const spacing = 0.18,
-  pad = 0.425
 const separation = (a: Position, b: Position) => Math.hypot(a.x - b.x, a.z - b.z)
 
 // Build a short-lived occupancy grid only when a destination is selected.
 // Inflation leaves room to turn while the actual capsule still handles contact.
 export function pathTo(plan: Plan, obstacles: Box[], from: Position, to: Position) {
-  const W = Math.ceil((plan.right - plan.left) / spacing) + 1,
-    H = Math.ceil((plan.length + lobby.d) / spacing) + 1
-  const previous = new Int32Array(W * H).fill(-1),
-    queue = new Int32Array(W * H)
-  const col = (x: number) => (x - plan.left) / spacing,
-    row = (z: number) => (z + plan.length) / spacing
-  const coords = (i: number) => ({
-    x: plan.left + (i % W) * spacing,
-    z: -plan.length + Math.floor(i / W) * spacing,
-  })
   const valid = (p: Position) =>
     inside(lobby, p, -0.18) ||
     (Math.abs(p.x) < 1.55 && p.z <= 0.5 && p.z > -plan.length + 0.18) ||
     plan.suites.some((s) => inside(s, p, -0.18) || Math.hypot(p.x - s.door.x, p.z - s.door.z) < 0.62)
   if (!valid(to) || obstacles.some((b) => inside(b, to, 0.27))) return []
+  return gridRoute(plan.left, -plan.length, plan.right, lobby.d, obstacles, from, to)
+}
+
+export function gridRoute(
+  left: number,
+  topEdge: number,
+  right: number,
+  bottomEdge: number,
+  obstacles: Box[],
+  from: Position,
+  to: Position,
+  spacing = 0.18,
+  pad = 0.425,
+) {
+  const W = Math.ceil((right - left) / spacing) + 1,
+    H = Math.ceil((bottomEdge - topEdge) / spacing) + 1
+  if (!Number.isFinite(W * H) || W * H > 1100000 || W < 3 || H < 3) return []
+  const previous = new Int32Array(W * H).fill(-1),
+    queue = new Int32Array(W * H)
+  const col = (x: number) => (x - left) / spacing,
+    row = (z: number) => (z - topEdge) / spacing
+  const coords = (i: number) => ({
+    x: left + (i % W) * spacing,
+    z: topEdge + Math.floor(i / W) * spacing,
+  })
   for (const b of obstacles) {
     const l = Math.max(0, Math.ceil(col(b.x - b.w / 2 - pad))),
       r = Math.min(W - 1, Math.floor(col(b.x + b.w / 2 + pad)))
     const top = Math.max(0, Math.ceil(row(b.z - b.d / 2 - pad))),
       bottom = Math.min(H - 1, Math.floor(row(b.z + b.d / 2 + pad)))
+    if (l > r || top > bottom) continue
     for (let y = top; y <= bottom; y++) previous.fill(-2, y * W + l, y * W + r + 1)
   }
   function nearest(p: Position) {
@@ -92,7 +106,7 @@ export function pathTo(plan: Plan, obstacles: Box[], from: Position, to: Positio
   return points
 }
 
-export function guide(path: Position[], destinationYaw?: number) {
+export function guide(path: Position[], destinationYaw?: number, pitch = -0.112) {
   const points = [...path]
   let last = Infinity,
     stuck = 0
@@ -109,8 +123,9 @@ export function guide(path: Position[], destinationYaw?: number) {
     const d = heading - p.yaw,
       turn = Math.atan2(Math.sin(d), Math.cos(d))
     input.turn = clamp(turn * 3, -1.45, 1.45)
-    input.look = clamp((-0.112 - p.pitch) * 3, -1, 1)
-    if (!at) return { input, done: Math.abs(turn) < 0.04, blocked: false }
+    input.look = clamp((pitch - p.pitch) * 3, -1, 1)
+    if (!at)
+      return { input, done: Math.abs(turn) < 0.04 && Math.abs(p.pitch - pitch) < 0.03, blocked: false }
     stuck = last - distance < 0.0004 ? stuck + dt : 0
     last = distance
     input.jog = fast && distance > 1.1

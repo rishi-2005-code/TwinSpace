@@ -1,7 +1,7 @@
 import * as T from "three"
 import { MeshBVH } from "three-mesh-bvh"
 import type { Body } from "./motion"
-import type { Position } from "./plan"
+import type { Box, Position } from "./plan"
 
 // Make a positions-only copy in metre space. The acceleration structure may
 // reorder triangles, so it must never own the viewer's shared GLB indices.
@@ -91,5 +91,27 @@ export function contact(source: T.Object3D) {
     const drop = Math.hypot(delta.x, delta.z) * 1.3
     return { x: at.x, z: at.z, y: Math.max(height, p.y - drop) }
   }
-  return { walk, hit, dispose: () => shape.dispose() }
+  // Project only the pedestrian band of an authored campus. High lintels,
+  // arcades, elevated bridges and roofs must remain passable underneath.
+  function groundObstacles() {
+    const result: Box[] = []
+    const attribute = shape.getAttribute("position")
+    const index = shape.getIndex()!
+    const a = new T.Vector3(),
+      b = new T.Vector3(),
+      c = new T.Vector3()
+    for (let i = 0; i < index.count; i += 3) {
+      a.fromBufferAttribute(attribute, index.getX(i))
+      b.fromBufferAttribute(attribute, index.getX(i + 1))
+      c.fromBufferAttribute(attribute, index.getX(i + 2))
+      if (Math.min(a.y, b.y, c.y) > 2.06 || Math.max(a.y, b.y, c.y) < 0.59) continue
+      const left = Math.min(a.x, b.x, c.x),
+        right = Math.max(a.x, b.x, c.x)
+      const top = Math.min(a.z, b.z, c.z),
+        bottom = Math.max(a.z, b.z, c.z)
+      result.push({ x: (left + right) * 0.5, z: (top + bottom) * 0.5, w: right - left, d: bottom - top })
+    }
+    return result
+  }
+  return { walk, hit, groundObstacles, dispose: () => shape.dispose() }
 }

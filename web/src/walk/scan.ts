@@ -2,6 +2,10 @@ import * as T from "three"
 import type { Twin, Pose, Vec } from "../types"
 import type { Parts } from "./pieces"
 import { painted, panel, carpetShadow } from "./surfaces"
+import { campusFor, type Stop } from "../campuses"
+import { visit } from "./campus"
+import { gridRoute } from "./route"
+import type { Position, Box } from "./plan"
 import { contact } from "./contact"
 import { clamp, spawn, type Move } from "./motion"
 
@@ -29,7 +33,10 @@ export function metrics(twin: Twin) {
     (m) => m.kind === "pin" && /entrance|front door|lobby/i.test(m.label),
   )
   const x = pin ? point(pin.a).x : (min.x + max.x) / 2
-  const outside = spawn({ x, z: max.z + Math.max(5, span * 0.29), yaw: 0, pitch: 0.075 })
+  const campus = campusFor(twin)
+  const outside = campus
+    ? visit(twin, campus.stops[0])
+    : spawn({ x, z: max.z + Math.max(5, span * 0.29), yaw: 0, pitch: 0.075 })
   const limit = span + Math.max(20, span * 0.6)
   return { point, scale, size, span, min, max, limit, outside, location }
 }
@@ -93,5 +100,22 @@ export function scan(p: Parts, group: T.Group, source: T.Group, twin: Twin) {
         y: clamp(hit.y, freely ? -span : -0.01, limit),
       }
     }
-  return { measure, move, hit: contacts.hit, dispose: contacts.dispose }
+  let obstacles: Box[] | undefined
+  function route(from: Position, stop: Stop) {
+    const destination = visit(twin, stop, true)
+    obstacles ??= contacts.groundObstacles()
+    const path = gridRoute(
+      min.x + 1,
+      min.z + 1,
+      max.x - 1,
+      max.z - 1,
+      obstacles,
+      from,
+      destination,
+      0.23,
+      0.51,
+    )
+    return { path, destination }
+  }
+  return { measure, move, route, hit: contacts.hit, dispose: contacts.dispose }
 }
