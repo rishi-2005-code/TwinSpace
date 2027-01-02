@@ -20,7 +20,7 @@ const { guide } = await import("../src/walk/route.ts")
 const { visit, nearby } = await import("../src/walk/campus.ts")
 const { step, idle } = await import("../src/walk/motion.ts")
 const { Parts } = await import("../src/walk/pieces.ts")
-const { destination, bookmark } = await import("../src/viewer/links.ts")
+const { destination, bookmark, campusLink } = await import("../src/viewer/links.ts")
 const { WalkScene } = await import("../src/walk/scene.ts")
 const { floorPlan } = await import("../src/walk/plan.ts")
 const { validateRooms } = await import("../src/walk/rooms.ts")
@@ -33,6 +33,34 @@ globalThis.createImageBitmap = async (blob) => loadImage(new Uint8Array(await bl
 for (const c of campuses) {
   const twin = examples.find((t) => t.id === c.id)
   const asset = (name) => new URL("../public/samples/" + c.id + "/" + name, import.meta.url)
+  test(c.name + " only links to public landmarks and supported interiors", () => {
+    assert.equal(destination("#" + c.id + "/walk").visit.stop, c.stops[0])
+    const origin = "https://name:password@twin.example/studio/?secret=test#old"
+    for (const stop of c.stops) {
+      for (const inside of [false, true]) {
+        if (inside && !stop.room) {
+          assert.throws(() => campusLink(origin, c, stop, true))
+          assert(!destination("#" + c.id + "/room/" + stop.key).visit)
+          continue
+        }
+        const href = campusLink(origin, c, stop, inside)
+        assert(href.startsWith("https://twin.example/studio/#" + c.id + "/"))
+        assert.deepEqual(destination(new URL(href).hash), {
+          project: c.id,
+          view: "",
+          visit: { stop, inside },
+        })
+      }
+    }
+    for (const bad of [
+      "#foundry/walk",
+      "#" + c.id + "/room",
+      "#" + c.id + "/room/unlisted",
+      "#" + c.id + "/walk/../elsewhere",
+      "#" + c.id + "/walk/hostel?data=1",
+    ])
+      assert.equal(destination(bad).visit, undefined)
+  })
   test(c.name + " has working bookmarks, reference links and estimated dimensions", async () => {
     assert.equal(campusFor(twin), c)
     assert.equal(campusFor({ ...twin, sample: false }), undefined)

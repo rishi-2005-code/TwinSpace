@@ -1,5 +1,6 @@
+import { campusLink } from "../viewer/links"
 import { useState } from "react"
-import { ArrowUpRight, Check, DoorOpen, Footprints, ScanLine } from "lucide-react"
+import { ArrowUpRight, Check, Link, DoorOpen, Footprints, ScanLine } from "lucide-react"
 import { CampusSources } from "../CampusSources"
 import type { Campus, Stop } from "../campuses"
 import type { Twin } from "../types"
@@ -64,6 +65,52 @@ export function CampusMap({ campus, twin, here, selected, select }: MapProps) {
   )
 }
 
+function StopLinks({ campus, stop, interior }: { campus: Campus; stop: Stop; interior: boolean }) {
+  const [copied, setCopied] = useState<string>()
+  const [manual, setManual] = useState("")
+  async function copy(inside: boolean) {
+    const url = campusLink(location.href, campus, stop, inside)
+    setCopied(undefined)
+    setManual("")
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopied(inside ? "Interior" : "Exterior")
+    } catch {
+      setManual(url)
+    }
+  }
+  return (
+    <div className="campusLinks">
+      <div>
+        <button onClick={() => void copy(false)}>
+          <Link /> Copy exterior link
+        </button>
+        {interior && (
+          <button onClick={() => void copy(true)}>
+            <Link /> Copy room link
+          </button>
+        )}
+      </div>
+      {manual && (
+        <input
+          type="text"
+          readOnly
+          aria-label="Copy campus link"
+          value={manual}
+          onFocus={(e) => e.currentTarget.select()}
+          autoFocus
+        />
+      )}
+      {(manual || copied) && (
+        <p role="status">
+          {copied ? copied + " link copied." : "Select the address to copy it."} This opens the sample.
+          Your edits and photos stay on your device.
+        </p>
+      )}
+    </div>
+  )
+}
+
 type Directory = Props & {
   rooms: Room[]
   free: boolean
@@ -119,6 +166,7 @@ export function CampusDirectory({
               </button>
             )}
           </div>
+          <StopLinks key={stop.key} campus={campus} stop={stop} interior={!!inside && !!stop.room} />
         </div>
       </div>
       <div className="tourSubhead">

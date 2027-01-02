@@ -1531,3 +1531,33 @@ button.tourBar:hover {
     width: min(100%, 318px);
   }
 }
+
+.campusLinks > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  margin-top: 6px;
+}
+.campusLinks button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  min-height: 34px;
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--strong);
+}
+.campusLinks button:hover {
+  text-decoration: underline;
+}
+.campusLinks svg {
+  width: 14px;
+  height: 14px;
+}
+.campusLinks input {
+  width: 100%;
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
